@@ -11,3 +11,4 @@ fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 fs.cpSync(srcDir, outDir, { recursive: true });
 console.log(`Prepared static Vercel output in ${outDir}`);
+

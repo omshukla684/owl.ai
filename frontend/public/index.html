@@ -48,7 +48,10 @@
           <button class="nav-btn hidden" data-tab="admin" id="tab-admin">Admin Console</button>
         </nav>
 
-        <div class="auth-actions" id="auth-header-actions"></div>
+        <div class="auth-actions" id="auth-header-actions">
+          <button class="btn ghost" id="hdr-signin">Sign In</button>
+          <button class="btn primary" id="hdr-trial">Start Free</button>
+        </div>
       </div>
     </header>
 
@@ -360,7 +363,7 @@
       </div>
     </div>
   </div>
-  <script src="/portal-config.js"></script>
-  <script type="module" src="/portal.js"></script>
+  <script src="/portal-config.js?v=2"></script>
+  <script defer src="/portal.js?v=2"></script>
 </body>
 </html>

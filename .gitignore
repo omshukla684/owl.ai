@@ -25,5 +25,5 @@ backend/data/
 # OS & Temp
 .DS_Store
 Thumbs.db
-public/
+/public/
 
