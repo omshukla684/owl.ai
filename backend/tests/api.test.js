@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { createDatabase } from '../src/db.js';
-import { createOwlAiServer } from '../src/server.js';
+import { createOwlAiServer, createRequestHandler } from '../src/server.js';
+import { createMemoryStore, createSupabaseStore } from '../src/store.js';
 
 function createMockAiProxy() {
   return {
@@ -19,9 +19,8 @@ function createMockAiProxy() {
   };
 }
 
-test('Owl AI Subscription Backend E2E', async () => {
+test('Owl AI Subscription Backend E2E (Memory Store)', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'owlai-be-'));
-  const dbPath = path.join(tempDir, 'test.db');
   const distDir = path.join(tempDir, 'dist');
   fs.mkdirSync(path.join(distDir, 'Setup'), { recursive: true });
   fs.writeFileSync(path.join(distDir, 'OwlAI-Windows-Setup.zip'), 'PK-STUB');
@@ -30,27 +29,26 @@ test('Owl AI Subscription Backend E2E', async () => {
     port: 0,
     jwtSecret: 'test-secret-123',
     defaultAiProvider: 'mock',
-    downloadMacUrl: 'https://github.com/omshukla684/owl.ai/actions'
+    downloadMacUrl: 'https://github.com/omshukla684/owl.ai/releases/download/latest/OwlAI-macOS.dmg'
   };
 
-  const db = createDatabase(dbPath, {
+  const store = createMemoryStore({
     adminEmail: 'admin@test.local',
     adminPassword: 'AdminPassword1!'
   });
-  const server = createOwlAiServer({ db, config, aiProxy: createMockAiProxy(), distDir });
+  const server = createOwlAiServer({ store, config, aiProxy: createMockAiProxy(), distDir });
   await new Promise((resolve) => server.listen(0, resolve));
   const port = server.address().port;
   const baseUrl = `http://127.0.0.1:${port}`;
 
   try {
-    // 1. Health & Plans
     const health = await fetch(`${baseUrl}/api/health`).then((r) => r.json());
     assert.equal(health.ok, true);
+    assert.equal(health.storage, 'memory');
 
     const plansRes = await fetch(`${baseUrl}/api/plans`).then((r) => r.json());
     assert.equal(plansRes.plans.length, 3);
 
-    // 2. Register user -> gets 14-day Free Trial
     const reg = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -61,7 +59,6 @@ test('Owl AI Subscription Backend E2E', async () => {
     assert.equal(reg.subscription.plan_id, 'free');
     assert.equal(reg.subscription.status, 'trialing');
 
-    // 3. Admin login + generate Pro license key
     const adminLogin = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -81,7 +78,6 @@ test('Owl AI Subscription Backend E2E', async () => {
     const licenseCode = genKey.created[0].code;
     assert.ok(licenseCode.startsWith('OWL-PRO-'));
 
-    // 4. User redeems license key -> upgraded to Owl Pro active
     const redeemed = await fetch(`${baseUrl}/api/subscriptions/redeem`, {
       method: 'POST',
       headers: {
@@ -94,7 +90,6 @@ test('Owl AI Subscription Backend E2E', async () => {
     assert.equal(redeemed.subscription.plan_id, 'pro');
     assert.equal(redeemed.subscription.status, 'active');
 
-    // 5. Managed AI Transcribe, Answer SSE, and Screen Analysis SSE
     const fakeWav = Buffer.alloc(44 + 32000).toString('base64');
     const stt = await fetch(`${baseUrl}/api/ai/transcribe`, {
       method: 'POST',
@@ -126,7 +121,6 @@ test('Owl AI Subscription Backend E2E', async () => {
     }).then((r) => r.text());
     assert.ok(screenSse.includes('Screen solution: Use a hash map.'));
 
-    // 6. Verify usage counters incremented
     const me = await fetch(`${baseUrl}/api/auth/me`, {
       headers: { Authorization: `Bearer ${reg.token}` }
     }).then((r) => r.json());
@@ -134,7 +128,6 @@ test('Owl AI Subscription Backend E2E', async () => {
     assert.equal(me.usage.ai_requests, 1);
     assert.equal(me.usage.screen_scans, 1);
 
-    // 7. Canceled subscription blocks AI proxy with 402
     await fetch(`${baseUrl}/api/subscriptions/cancel`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${reg.token}` }
@@ -149,14 +142,60 @@ test('Owl AI Subscription Backend E2E', async () => {
     });
     assert.equal(blocked.status, 402);
 
-    // 8. Installer download info & Windows file download
     const dlInfo = await fetch(`${baseUrl}/api/downloads/info`).then((r) => r.json());
     assert.equal(dlInfo.windows.available, true);
     assert.equal(dlInfo.macos.available, true);
   } finally {
     await new Promise((resolve) => server.close(resolve));
-    db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 });
 
+test('SupabaseStore Storage Signed URL & Vercel pre-parsed req.body handler', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url) => {
+      const s = String(url);
+      if (s.includes('/storage/v1/object/list/')) {
+        return new Response(JSON.stringify([{ name: 'OwlAI-macOS.dmg', metadata: { size: 12345 } }]), { status: 200 });
+      }
+      if (s.includes('/storage/v1/object/sign/installers/OwlAI-macOS.dmg')) {
+        return new Response(JSON.stringify({ signedURL: '/object/sign/installers/OwlAI-macOS.dmg?token=abc' }), { status: 200 });
+      }
+      return new Response('[]', { status: 200 });
+    };
+
+    const sbStore = createSupabaseStore({
+      supabaseUrl: 'https://demo.supabase.co',
+      supabaseServiceKey: 'sb-secret-key',
+      supabaseStorageBucket: 'installers'
+    });
+
+    const objs = await sbStore.listInstallerObjects();
+    assert.equal(objs[0].name, 'OwlAI-macOS.dmg');
+
+    const signed = await sbStore.createInstallerSignedUrl('OwlAI-macOS.dmg');
+    assert.equal(signed, 'https://demo.supabase.co/storage/v1/object/sign/installers/OwlAI-macOS.dmg?token=abc');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  // Test Vercel pre-parsed req.body handling
+  const memStore = createMemoryStore();
+  const handler = createRequestHandler({ store: memStore, config: { jwtSecret: 'vercel-sec' } });
+  let statusCode = 0;
+  let bodyOut = '';
+  const mockRes = {
+    setHeader() {},
+    writeHead(code) { statusCode = code; },
+    end(txt) { bodyOut = txt || ''; }
+  };
+  await handler({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { host: 'example.vercel.app' },
+    body: { email: 'vercel@test.local', name: 'Vercel', password: 'Password123' }
+  }, mockRes);
+  assert.equal(statusCode, 201);
+  assert.ok(JSON.parse(bodyOut).token);
+});

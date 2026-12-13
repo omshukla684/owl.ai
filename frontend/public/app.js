@@ -1,3 +1,4 @@
+const API_BASE = String(window.OWLAI_API_BASE || '').replace(/\/$/, '');
 const WINDOWS_RELEASE_URL = 'https://github.com/omshukla684/owl.ai/releases/download/latest/OwlAI-Windows-Setup.zip';
 const MAC_RELEASE_URL = 'https://github.com/omshukla684/owl.ai/releases/download/latest/OwlAI-macOS.dmg';
 
@@ -17,7 +18,7 @@ async function api(path, options = {}) {
     headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(options.body);
   }
-  const resp = await fetch(path, { ...options, headers });
+  const resp = await fetch(`${API_BASE}${path}`, { ...options, headers });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) throw new Error(data.error || `Request failed (${resp.status})`);
   return data;
@@ -242,9 +243,22 @@ async function loadAdminData() {
   }
 }
 
-function triggerDownload(kind) {
-  const url = kind === 'windows' ? WINDOWS_RELEASE_URL : MAC_RELEASE_URL;
-  window.open(url, '_blank', 'noopener');
+async function triggerDownload(kind) {
+  const dl = state.downloads;
+  if (kind === 'windows') {
+    if (dl?.windows?.available) {
+      window.open(`${API_BASE}/api/downloads/windows`, '_blank', 'noopener');
+      return;
+    }
+    window.open(WINDOWS_RELEASE_URL, '_blank', 'noopener');
+    return;
+  }
+
+  if (dl?.macos?.available) {
+    window.open(`${API_BASE}/api/downloads/mac`, '_blank', 'noopener');
+    return;
+  }
+  window.open(MAC_RELEASE_URL, '_blank', 'noopener');
 }
 
 function wirePreviewToggle() {
@@ -364,8 +378,9 @@ async function bootstrap() {
   document.getElementById('btn-admin-refresh').onclick = () => loadAdminData();
 
   try {
-    const plansRes = await api('/api/plans');
+    const [plansRes, dlInfo] = await Promise.all([api('/api/plans'), api('/api/downloads/info')]);
     state.plans = plansRes.plans || [];
+    state.downloads = dlInfo;
     renderPlans();
     document.getElementById('download-meta').textContent = 'Windows 10/11 (.zip) & macOS 13+ (.dmg) installers ready';
   } catch {

@@ -3,10 +3,10 @@ import http from 'node:http';
 import path from 'node:path';
 import { signToken, verifyToken } from './auth.js';
 import { createAiProxy } from './aiProxy.js';
-import { currentPeriodYm, generateLicenseCode, hashPassword, verifyPassword } from './db.js';
+import { verifyPassword } from './store.js';
 
-export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config), distDir }) {
-  const server = http.createServer(async (req, res) => {
+export function createRequestHandler({ store, config, aiProxy = createAiProxy(config), distDir = null }) {
+  return async function handleRequest(req, res) {
     setCorsHeaders(res);
     if (req.method === 'OPTIONS') {
       res.writeHead(204);
@@ -15,19 +15,20 @@ export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config),
     }
 
     try {
-      const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+      const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
       const route = `${req.method} ${url.pathname}`;
 
       if (route === 'GET /api/health') {
         return sendJson(res, 200, {
           ok: true,
           service: 'owlai-subscription-backend',
+          storage: store.driverName,
           ai: aiProxy.getActiveProviderInfo('llm')
         });
       }
 
       if (route === 'GET /api/plans') {
-        const plans = db.prepare('SELECT * FROM plans ORDER BY price_monthly_cents ASC').all();
+        const plans = await store.listPlans();
         return sendJson(res, 200, { plans });
       }
 
@@ -42,24 +43,13 @@ export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config),
           return sendJson(res, 400, { error: 'Valid email and password (min 6 chars) required.' });
         }
 
-        const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+        const existing = await store.getUserByEmail(email);
         if (existing) {
           return sendJson(res, 409, { error: 'An account with this email already exists.' });
         }
 
-        const now = new Date().toISOString();
-        const end = new Date(Date.now() + 14 * 86400 * 1000).toISOString();
-        const insert = db
-          .prepare('INSERT INTO users (email, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)')
-          .run(email, name, hashPassword(password), 'user', now);
-
-        const userId = Number(insert.lastInsertRowid);
-        db.prepare(
-          'INSERT INTO subscriptions (user_id, plan_id, status, current_period_start, current_period_end, license_key, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-        ).run(userId, 'free', 'trialing', now, end, null, now);
-
-        const account = getUserAccount(db, userId);
-        const token = signToken({ sub: userId, email, role: 'user' }, config.jwtSecret);
+        const account = await store.createUserWithTrial({ email, name, password });
+        const token = signToken({ sub: account.user.id, email, role: account.user.role }, config.jwtSecret);
         return sendJson(res, 201, { token, ...account });
       }
 
@@ -67,13 +57,13 @@ export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config),
         const body = await readJsonBody(req);
         const email = String(body.email || '').toLowerCase().trim();
         const password = String(body.password || '');
-        const userRow = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+        const userRow = await store.getUserByEmail(email);
 
         if (!userRow || !verifyPassword(password, userRow.password_hash)) {
           return sendJson(res, 401, { error: 'Invalid email or password.' });
         }
 
-        const account = getUserAccount(db, userRow.id);
+        const account = await store.getUserAccount(userRow.id);
         const token = signToken({ sub: userRow.id, email: userRow.email, role: userRow.role }, config.jwtSecret);
         return sendJson(res, 200, { token, ...account });
       }
@@ -81,7 +71,7 @@ export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config),
       if (route === 'GET /api/auth/me') {
         const auth = requireAuth(req, res, config.jwtSecret);
         if (!auth) return;
-        const account = getUserAccount(db, auth.sub);
+        const account = await store.getUserAccount(auth.sub);
         if (!account) return sendJson(res, 404, { error: 'User not found.' });
         return sendJson(res, 200, account);
       }
@@ -94,38 +84,18 @@ export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config),
         const code = String(body.licenseKey || body.code || '').trim().toUpperCase();
         if (!code) return sendJson(res, 400, { error: 'License key is required.' });
 
-        const keyRow = db.prepare('SELECT * FROM license_keys WHERE code = ?').get(code);
-        if (!keyRow) return sendJson(res, 404, { error: 'License key not found.' });
-        if (keyRow.uses_count >= keyRow.max_uses) {
-          return sendJson(res, 409, { error: 'License key has already reached its maximum activations.' });
+        const outcome = await store.redeemLicenseKey(auth.sub, code);
+        if (outcome.error) {
+          return sendJson(res, outcome.status || 400, { error: outcome.error });
         }
-
-        const now = new Date();
-        const end = new Date(now.getTime() + keyRow.duration_days * 86400 * 1000);
-        const nowIso = now.toISOString();
-
-        db.prepare('UPDATE license_keys SET uses_count = uses_count + 1 WHERE code = ?').run(code);
-        db.prepare(`
-          INSERT INTO subscriptions (user_id, plan_id, status, current_period_start, current_period_end, license_key, updated_at)
-          VALUES (?, ?, 'active', ?, ?, ?, ?)
-          ON CONFLICT(user_id) DO UPDATE SET
-            plan_id = excluded.plan_id,
-            status = 'active',
-            current_period_start = excluded.current_period_start,
-            current_period_end = excluded.current_period_end,
-            license_key = excluded.license_key,
-            updated_at = excluded.updated_at
-        `).run(auth.sub, keyRow.plan_id, nowIso, end.toISOString(), code, nowIso);
-
-        return sendJson(res, 200, getUserAccount(db, auth.sub));
+        return sendJson(res, 200, outcome.account);
       }
 
       if (route === 'POST /api/subscriptions/cancel') {
         const auth = requireAuth(req, res, config.jwtSecret);
         if (!auth) return;
-        const nowIso = new Date().toISOString();
-        db.prepare("UPDATE subscriptions SET status = 'canceled', updated_at = ? WHERE user_id = ?").run(nowIso, auth.sub);
-        return sendJson(res, 200, getUserAccount(db, auth.sub));
+        await store.cancelSubscription(auth.sub);
+        return sendJson(res, 200, await store.getUserAccount(auth.sub));
       }
 
       // Managed Cloud AI Endpoints (Subscription-Gated + Quota Checked)
@@ -141,11 +111,11 @@ export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config),
         const wavBuffer = Buffer.from(audioB64, 'base64');
         const durationSec = Math.max(1, Math.round(Math.max(0, wavBuffer.length - 44) / 32000));
 
-        const check = checkSubscriptionQuota(db, auth.sub, 'audio', durationSec);
+        const check = await checkSubscriptionQuota(store, auth.sub, 'audio', durationSec);
         if (!check.ok) return sendJson(res, check.status, { error: check.error });
 
         const result = await aiProxy.transcribe(wavBuffer, language);
-        recordUsage(db, auth.sub, 'transcribe', result.provider, result.model, durationSec);
+        await store.recordUsage(auth.sub, 'transcribe', result.provider, result.model, durationSec);
         return sendJson(res, 200, { text: result.text, provider: result.provider, model: result.model });
       }
 
@@ -154,7 +124,7 @@ export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config),
         if (!auth) return;
 
         const body = await readJsonBody(req, 4 * 1024 * 1024);
-        const check = checkSubscriptionQuota(db, auth.sub, 'answer', 1);
+        const check = await checkSubscriptionQuota(store, auth.sub, 'answer', 1);
         if (!check.ok) return sendJson(res, check.status, { error: check.error });
 
         startSseResponse(res);
@@ -167,7 +137,7 @@ export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config),
             },
             (delta) => res.write(`data: ${JSON.stringify({ delta })}\n\n`)
           );
-          recordUsage(db, auth.sub, 'answer', meta.provider, meta.model, 1);
+          await store.recordUsage(auth.sub, 'answer', meta.provider, meta.model, 1);
           res.write(`data: ${JSON.stringify({ meta })}\n\n`);
           res.write('data: [DONE]\n\n');
         } catch (err) {
@@ -186,7 +156,7 @@ export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config),
         const pngB64 = String(body.imageBase64 || '');
         if (!pngB64) return sendJson(res, 400, { error: 'imageBase64 is required.' });
 
-        const check = checkSubscriptionQuota(db, auth.sub, 'screen', 1);
+        const check = await checkSubscriptionQuota(store, auth.sub, 'screen', 1);
         if (!check.ok) return sendJson(res, check.status, { error: check.error });
 
         const pngBuffer = Buffer.from(pngB64, 'base64');
@@ -201,7 +171,7 @@ export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config),
             },
             (delta) => res.write(`data: ${JSON.stringify({ delta })}\n\n`)
           );
-          recordUsage(db, auth.sub, 'screen_scan', meta.provider, meta.model, 1);
+          await store.recordUsage(auth.sub, 'screen_scan', meta.provider, meta.model, 1);
           res.write(`data: ${JSON.stringify({ meta })}\n\n`);
           res.write('data: [DONE]\n\n');
         } catch (err) {
@@ -212,79 +182,69 @@ export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config),
         return;
       }
 
-      // Installer Downloads
+      // Installer Downloads (Supabase Storage -> Fallback URL -> Local dist/)
       if (route === 'GET /api/downloads/info') {
-        const winZip = resolveExistingFile(distDir, ['OwlAI-Windows-Setup.zip', 'Setup/OwlAI-Setup.exe']);
-        const macDmg = resolveExistingFile(distDir, ['macos/OwlAI-macOS.dmg', 'OwlAI-macOS.dmg']);
+        const storageFiles = await store.listInstallerObjects();
+        const winObj = storageFiles.find((f) => f.name === 'OwlAI-Windows-Setup.zip' || f.name === 'OwlAI-Setup.exe');
+        const macObj = storageFiles.find((f) => f.name === 'OwlAI-macOS.dmg');
+
+        const winLocal = resolveExistingFile(distDir, ['OwlAI-Windows-Setup.zip', 'Setup/OwlAI-Setup.exe']);
+        const macLocal = resolveExistingFile(distDir, ['macos/OwlAI-macOS.dmg', 'OwlAI-macOS.dmg']);
+
         return sendJson(res, 200, {
           version: '1.0.0',
           windows: {
-            available: Boolean(winZip || config.downloadWindowsUrl),
-            fileName: winZip ? path.basename(winZip) : 'OwlAI-Windows-Setup.zip',
-            sizeBytes: winZip ? fs.statSync(winZip).size : 0,
+            available: Boolean(winObj || winLocal || config.downloadWindowsUrl),
+            fileName: winObj?.name || (winLocal ? path.basename(winLocal) : 'OwlAI-Windows-Setup.zip'),
+            sizeBytes: winObj?.metadata?.size || (winLocal ? fs.statSync(winLocal).size : 0),
             downloadPath: '/api/downloads/windows'
           },
           macos: {
-            available: Boolean(macDmg || config.downloadMacUrl),
-            fileName: 'OwlAI-macOS.dmg',
-            sizeBytes: macDmg ? fs.statSync(macDmg).size : 0,
-            downloadPath: '/api/downloads/mac',
-            externalUrl: config.downloadMacUrl || null
+            available: Boolean(macObj || macLocal || config.downloadMacUrl),
+            fileName: macObj?.name || 'OwlAI-macOS.dmg',
+            sizeBytes: macObj?.metadata?.size || (macLocal ? fs.statSync(macLocal).size : 0),
+            downloadPath: '/api/downloads/mac'
           }
         });
       }
 
       if (route === 'GET /api/downloads/windows') {
+        const signed =
+          (await store.createInstallerSignedUrl('OwlAI-Windows-Setup.zip')) ||
+          (await store.createInstallerSignedUrl('OwlAI-Setup.exe'));
+        if (signed) return redirect(res, signed);
+
         const filePath = resolveExistingFile(distDir, ['OwlAI-Windows-Setup.zip', 'Setup/OwlAI-Setup.exe']);
         if (filePath) return streamDownload(res, filePath);
         if (config.downloadWindowsUrl) return redirect(res, config.downloadWindowsUrl);
-        return sendJson(res, 404, { error: 'Windows installer package not found in dist/.' });
+        return sendJson(res, 404, { error: 'Windows installer not found in storage.' });
       }
 
       if (route === 'GET /api/downloads/mac') {
+        const signed = await store.createInstallerSignedUrl('OwlAI-macOS.dmg');
+        if (signed) return redirect(res, signed);
+
         const filePath = resolveExistingFile(distDir, ['macos/OwlAI-macOS.dmg', 'OwlAI-macOS.dmg']);
         if (filePath) return streamDownload(res, filePath);
         if (config.downloadMacUrl) return redirect(res, config.downloadMacUrl);
-        return sendJson(res, 404, {
-          error: 'OwlAI-macOS.dmg is built via GitHub Actions (macos-15) or on a Mac. Place it in dist/macos/OwlAI-macOS.dmg or set DOWNLOAD_MAC_URL in backend/.env.'
-        });
+        return sendJson(res, 404, { error: 'macOS installer not found in storage.' });
       }
 
       // Admin Endpoints
       if (url.pathname.startsWith('/api/admin/')) {
         const auth = requireAuth(req, res, config.jwtSecret);
         if (!auth) return;
-        const userRow = db.prepare('SELECT role FROM users WHERE id = ?').get(auth.sub);
+        const userRow = await store.getUserById(auth.sub);
         if (!userRow || userRow.role !== 'admin') {
           return sendJson(res, 403, { error: 'Admin access required.' });
         }
 
         if (route === 'GET /api/admin/overview') {
-          const totalUsers = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
-          const activeSubs = db.prepare("SELECT COUNT(*) AS c FROM subscriptions WHERE status IN ('active', 'trialing')").get().c;
-          const paidSubs = db.prepare("SELECT COUNT(*) AS c FROM subscriptions WHERE status = 'active' AND plan_id != 'free'").get().c;
-          const ym = currentPeriodYm();
-          const monthlyTotals = db
-            .prepare('SELECT COALESCE(SUM(audio_seconds),0) AS audioSec, COALESCE(SUM(ai_requests),0) AS aiReqs, COALESCE(SUM(screen_scans),0) AS scans FROM usage_monthly WHERE period_ym = ?')
-            .get(ym);
-
-          return sendJson(res, 200, { totalUsers, activeSubs, paidSubs, periodYm: ym, monthlyTotals });
+          return sendJson(res, 200, await store.getAdminOverview());
         }
 
         if (route === 'GET /api/admin/users') {
-          const ym = currentPeriodYm();
-          const rows = db.prepare(`
-            SELECT u.id, u.email, u.name, u.role, u.created_at,
-                   s.plan_id, s.status, s.current_period_end, s.license_key,
-                   COALESCE(m.audio_seconds, 0) AS audio_seconds,
-                   COALESCE(m.ai_requests, 0) AS ai_requests,
-                   COALESCE(m.screen_scans, 0) AS screen_scans
-            FROM users u
-            LEFT JOIN subscriptions s ON s.user_id = u.id
-            LEFT JOIN usage_monthly m ON m.user_id = u.id AND m.period_ym = ?
-            ORDER BY u.id DESC
-          `).all(ym);
-          return sendJson(res, 200, { users: rows });
+          return sendJson(res, 200, { users: await store.listAdminUsers() });
         }
 
         if (route === 'POST /api/admin/subscriptions/assign') {
@@ -294,28 +254,15 @@ export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config),
           const status = String(body.status || 'active');
           const durationDays = Math.max(1, Number(body.durationDays || 30));
 
-          const plan = db.prepare('SELECT id FROM plans WHERE id = ?').get(planId);
+          const plan = await store.getPlan(planId);
           if (!plan) return sendJson(res, 400, { error: 'Unknown planId.' });
 
-          const now = new Date();
-          const end = new Date(now.getTime() + durationDays * 86400 * 1000);
-          db.prepare(`
-            INSERT INTO subscriptions (user_id, plan_id, status, current_period_start, current_period_end, license_key, updated_at)
-            VALUES (?, ?, ?, ?, ?, 'ADMIN-ASSIGNED', ?)
-            ON CONFLICT(user_id) DO UPDATE SET
-              plan_id = excluded.plan_id,
-              status = excluded.status,
-              current_period_start = excluded.current_period_start,
-              current_period_end = excluded.current_period_end,
-              updated_at = excluded.updated_at
-          `).run(userId, planId, status, now.toISOString(), end.toISOString(), now.toISOString());
-
-          return sendJson(res, 200, { ok: true, account: getUserAccount(db, userId) });
+          await store.upsertSubscription({ userId, planId, status, durationDays, licenseKey: 'ADMIN-ASSIGNED' });
+          return sendJson(res, 200, { ok: true, account: await store.getUserAccount(userId) });
         }
 
         if (route === 'GET /api/admin/licenses') {
-          const licenses = db.prepare('SELECT * FROM license_keys ORDER BY created_at DESC LIMIT 100').all();
-          return sendJson(res, 200, { licenses });
+          return sendJson(res, 200, { licenses: await store.listLicenses() });
         }
 
         if (route === 'POST /api/admin/licenses') {
@@ -325,20 +272,20 @@ export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config),
           const maxUses = Math.max(1, Number(body.maxUses || 1));
           const count = Math.min(25, Math.max(1, Number(body.count || 1)));
 
-          const plan = db.prepare('SELECT id FROM plans WHERE id = ?').get(planId);
+          const plan = await store.getPlan(planId);
           if (!plan) return sendJson(res, 400, { error: 'Unknown planId.' });
 
-          const created = [];
-          const now = new Date().toISOString();
-          const stmt = db.prepare(
-            'INSERT INTO license_keys (code, plan_id, duration_days, max_uses, uses_count, created_by, created_at) VALUES (?, ?, ?, ?, 0, ?, ?)'
-          );
-          for (let i = 0; i < count; i++) {
-            const code = generateLicenseCode(planId);
-            stmt.run(code, planId, durationDays, maxUses, auth.sub, now);
-            created.push({ code, planId, durationDays, maxUses });
-          }
+          const created = await store.createLicenses({ planId, durationDays, maxUses, count, createdBy: auth.sub });
           return sendJson(res, 201, { created });
+        }
+
+        if (route === 'POST /api/admin/installers/upload-url') {
+          const body = await readJsonBody(req);
+          const fileName = path.basename(String(body.fileName || ''));
+          if (!fileName) return sendJson(res, 400, { error: 'fileName is required.' });
+          const uploadUrl = await store.createInstallerUploadSignedUrl(fileName);
+          if (!uploadUrl) return sendJson(res, 400, { error: 'Supabase Storage upload URL unavailable.' });
+          return sendJson(res, 200, { fileName, uploadUrl });
         }
       }
 
@@ -346,33 +293,15 @@ export function createOwlAiServer({ db, config, aiProxy = createAiProxy(config),
     } catch (err) {
       return sendJson(res, 500, { error: err.message || 'Internal server error' });
     }
-  });
-
-  return server;
+  };
 }
 
-export function getUserAccount(db, userId) {
-  const user = db.prepare('SELECT id, email, name, role, created_at FROM users WHERE id = ?').get(userId);
-  if (!user) return null;
-
-  const sub = db.prepare(`
-    SELECT s.*, p.name AS plan_name, p.price_monthly_cents,
-           p.audio_minutes_limit, p.ai_requests_limit, p.screen_scans_limit
-    FROM subscriptions s
-    JOIN plans p ON p.id = s.plan_id
-    WHERE s.user_id = ?
-  `).get(userId);
-
-  const ym = currentPeriodYm();
-  const usage = db
-    .prepare('SELECT audio_seconds, ai_requests, screen_scans FROM usage_monthly WHERE user_id = ? AND period_ym = ?')
-    .get(userId, ym) || { audio_seconds: 0, ai_requests: 0, screen_scans: 0 };
-
-  return { user, subscription: sub, usage: { periodYm: ym, ...usage } };
+export function createOwlAiServer(deps) {
+  return http.createServer(createRequestHandler(deps));
 }
 
-function checkSubscriptionQuota(db, userId, kind, units) {
-  const account = getUserAccount(db, userId);
+async function checkSubscriptionQuota(store, userId, kind, units) {
+  const account = await store.getUserAccount(userId);
   const sub = account?.subscription;
   if (!sub) return { ok: false, status: 402, error: 'No subscription found. Please activate a plan in the Owl AI portal.' };
 
@@ -397,26 +326,6 @@ function checkSubscriptionQuota(db, userId, kind, units) {
     return { ok: false, status: 402, error: `Monthly screen scan quota reached (${sub.screen_scans_limit}). Upgrade your plan.` };
   }
   return { ok: true };
-}
-
-function recordUsage(db, userId, kind, provider, model, units) {
-  const ym = currentPeriodYm();
-  const audioDelta = kind === 'transcribe' ? units : 0;
-  const aiDelta = kind === 'answer' ? units : 0;
-  const scanDelta = kind === 'screen_scan' ? units : 0;
-
-  db.prepare(`
-    INSERT INTO usage_monthly (user_id, period_ym, audio_seconds, ai_requests, screen_scans)
-    VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(user_id, period_ym) DO UPDATE SET
-      audio_seconds = audio_seconds + excluded.audio_seconds,
-      ai_requests = ai_requests + excluded.ai_requests,
-      screen_scans = screen_scans + excluded.screen_scans
-  `).run(userId, ym, audioDelta, aiDelta, scanDelta);
-
-  db.prepare(
-    'INSERT INTO usage_logs (user_id, kind, provider, model, units, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(userId, kind, provider, model, units, new Date().toISOString());
 }
 
 function requireAuth(req, res, secret) {
@@ -475,6 +384,12 @@ function resolveExistingFile(baseDir, candidates) {
 }
 
 async function readJsonBody(req, maxBytes = 2 * 1024 * 1024) {
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'string') return req.body ? JSON.parse(req.body) : {};
+    if (Buffer.isBuffer(req.body)) return JSON.parse(req.body.toString('utf8'));
+    return req.body;
+  }
+
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -485,4 +400,3 @@ async function readJsonBody(req, maxBytes = 2 * 1024 * 1024) {
   const raw = Buffer.concat(chunks).toString('utf8').trim();
   return raw ? JSON.parse(raw) : {};
 }
-

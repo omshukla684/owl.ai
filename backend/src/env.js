@@ -32,6 +32,15 @@ export function resolveBackendConfig() {
   return {
     port: Number(process.env.PORT || 4000),
     jwtSecret: process.env.JWT_SECRET || 'change-this-secret-in-production-owlai',
+    adminEmail: process.env.ADMIN_EMAIL || 'admin@owlai.local',
+    adminPassword: process.env.ADMIN_PASSWORD || 'Admin@123456',
+
+    // Supabase Postgres + Storage
+    supabaseUrl: process.env.SUPABASE_URL || '',
+    supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+    supabaseStorageBucket: process.env.SUPABASE_STORAGE_BUCKET || 'installers',
+
+    // Managed AI Provider Keys
     defaultAiProvider: (process.env.DEFAULT_AI_PROVIDER || 'gemini').toLowerCase(),
     geminiApiKey: process.env.GEMINI_API_KEY || '',
     geminiSttModel: process.env.GEMINI_STT_MODEL || 'gemini-2.5-flash',
@@ -42,8 +51,9 @@ export function resolveBackendConfig() {
     openAiApiKey: process.env.OPENAI_API_KEY || '',
     openAiSttModel: process.env.OPENAI_STT_MODEL || 'whisper-1',
     openAiLlmModel: process.env.OPENAI_LLM_MODEL || 'gpt-4o-mini',
+
+    // Optional external fallback URLs
     downloadWindowsUrl: process.env.DOWNLOAD_WINDOWS_URL || '',
     downloadMacUrl: process.env.DOWNLOAD_MAC_URL || ''
   };
 }
-

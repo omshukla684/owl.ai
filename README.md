@@ -26,27 +26,26 @@ Owl AI is a native Windows 10/11 desktop overlay inspired by Parakeet AI. It sta
 | `Ctrl + Shift + S` | Toggle Screen-Share Capture Exclusion |
 | `Ctrl + Alt + 1..6` | Snap window to 6-zone screen grid |
 
-## Subscription Backend & Web Portal (Managed Cloud AI)
+## Subscription Backend & Web Portal (Supabase + Vercel Ready)
 
-Owl AI runs in **Managed Cloud Subscription** mode by default (no personal AI API keys required by end users):
+Owl AI runs in **Managed Cloud Subscription** mode by default (no personal AI API keys required by end users) using **Supabase Postgres + Supabase Storage** and deploys cleanly to **Vercel**:
 
-1. **Configure & Start the Backend (`backend/`, port `4000`)**:
+1. **Setup Supabase**:
+   - Create a project in [Supabase](https://supabase.com/), open **SQL Editor**, and run [`backend/supabase/schema.sql`](backend/supabase/schema.sql) (creates all tables, plans, atomic usage RPC, and the private `installers` Storage bucket).
+   - Optionally upload `OwlAI-Windows-Setup.zip` and `OwlAI-macOS.dmg` into the `installers` Storage bucket (or set `DOWNLOAD_WINDOWS_URL` / `DOWNLOAD_MAC_URL` in env vars).
+
+2. **Deploy on Vercel**:
+   - **Single Project (Recommended)**: Import the repo root in Vercel (uses `vercel.json` -> serves `frontend/public` and routes `/api/*` to `api/index.js`).
+   - **Separate Backend & Frontend Projects**: Deploy `backend/` (`backend/vercel.json`) and `frontend/` (`frontend/vercel.json`) separately, and set `window.OWLAI_API_BASE` in `frontend/public/config.js` to your backend Vercel URL.
+   - Add Environment Variables in Vercel: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET=installers`, `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and your AI key (`GEMINI_API_KEY`, `GROQ_API_KEY`, or `OPENAI_API_KEY`).
+
+3. **Run Locally**:
    ```powershell
    Copy-Item backend\.env.example backend\.env
-   # Add your GEMINI_API_KEY / GROQ_API_KEY / OPENAI_API_KEY and JWT_SECRET in backend\.env
    node backend/src/index.js
-   ```
-   - Default Admin account seeded on first run: `admin@owlai.local` / `Admin@123456` (configurable via `ADMIN_EMAIL` / `ADMIN_PASSWORD`).
-   - Plans seeded in SQLite (`backend/data/owlai.db`): `free` (14-day trial), `pro`, `enterprise`.
-
-2. **Start the Separate Web Portal (`frontend/`, port `5173`)**:
-   ```powershell
    node frontend/server.js
    ```
-   Open `http://localhost:5173` for:
-   - User Sign Up / Sign In, Plan & Monthly Quota Dashboard, License Key Activation
-   - **Admin Console** (manage user subscriptions & generate `OWL-PRO-...` license keys)
-   - **Windows & macOS Installer Downloads**
+   Open `http://localhost:5173`. Default Admin account: `admin@owlai.local` / `Admin@123456`.
 
 ## Install on Windows
 
