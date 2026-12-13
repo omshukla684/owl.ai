@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -11,9 +12,10 @@ namespace OwlAI.Views;
 public partial class SettingsWindow : Window
 {
     private readonly AiService _aiService;
+    private readonly CloudAuthService _cloudAuth = new();
     public AppSettings UpdatedSettings { get; private set; }
 
-    public SettingsWindow(AppSettings current, AiService aiService)
+    public SettingsWindow(AppSettings current, AiService aiService, int initialTabIndex = 0)
     {
         InitializeComponent();
         _aiService = aiService;
@@ -26,6 +28,7 @@ public partial class SettingsWindow : Window
         ScreenZoneCombo.ItemsSource = Enum.GetValues<ScreenZone>();
 
         LoadIntoUi(UpdatedSettings);
+        SettingsTabs.SelectedIndex = Math.Clamp(initialTabIndex, 0, SettingsTabs.Items.Count - 1);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -38,6 +41,12 @@ public partial class SettingsWindow : Window
 
     private void LoadIntoUi(AppSettings s)
     {
+        UseManagedCloudCheck.IsChecked = s.UseManagedCloudAi;
+        CloudServerUrlBox.Text = s.CloudServerUrl;
+        CloudPortalUrlBox.Text = s.CloudPortalUrl;
+        CloudEmailBox.Text = s.CloudUserEmail;
+        RefreshAccountSummaryUi(s);
+
         SttProviderCombo.SelectedItem = s.SttProvider;
         LlmProviderCombo.SelectedItem = s.LlmProvider;
 
@@ -83,6 +92,10 @@ public partial class SettingsWindow : Window
 
     private void ReadFromUiInto(AppSettings s)
     {
+        s.UseManagedCloudAi = UseManagedCloudCheck.IsChecked == true;
+        s.CloudServerUrl = string.IsNullOrWhiteSpace(CloudServerUrlBox.Text) ? "http://localhost:4000" : CloudServerUrlBox.Text.Trim();
+        s.CloudPortalUrl = string.IsNullOrWhiteSpace(CloudPortalUrlBox.Text) ? "http://localhost:5173" : CloudPortalUrlBox.Text.Trim();
+
         if (SttProviderCombo.SelectedItem is SttProviderType stt)
             s.SttProvider = stt;
         if (LlmProviderCombo.SelectedItem is LlmProviderType llm)
@@ -199,8 +212,147 @@ public partial class SettingsWindow : Window
         Close();
     }
 
+    private void RefreshAccountSummaryUi(AppSettings s)
+    {
+        if (string.IsNullOrWhiteSpace(s.CloudAuthToken))
+        {
+            AccountPlanHeader.Text = "Not signed in";
+            AccountPlanHeader.Foreground = (Brush)FindResource("AccentAmber");
+            AccountUsageSummary.Text = "Sign in or create a 14-day free trial account to use Owl AI Cloud.";
+        }
+        else
+        {
+            AccountPlanHeader.Text = $"{s.CloudPlanName} ({s.CloudSubscriptionStatus})";
+            AccountPlanHeader.Foreground = (Brush)FindResource("AccentGreen");
+            AccountUsageSummary.Text = $"Signed in as {s.CloudUserEmail}";
+        }
+    }
+
+    private void ApplyCloudAccountResult(CloudAccountInfo info)
+    {
+        UpdatedSettings.CloudAuthToken = info.Token;
+        UpdatedSettings.CloudUserEmail = info.Email;
+        UpdatedSettings.CloudPlanName = info.PlanName;
+        UpdatedSettings.CloudSubscriptionStatus = info.Status;
+        UpdatedSettings.UseManagedCloudAi = UseManagedCloudCheck.IsChecked == true;
+        UpdatedSettings.CloudServerUrl = string.IsNullOrWhiteSpace(CloudServerUrlBox.Text) ? "http://localhost:4000" : CloudServerUrlBox.Text.Trim();
+
+        AccountPlanHeader.Text = $"{info.PlanName} ({info.Status.ToUpperInvariant()})";
+        AccountPlanHeader.Foreground = (Brush)FindResource("AccentGreen");
+
+        string audioLim = info.AudioMinutesLimit < 0 ? "Unlimited" : $"{info.AudioMinutesLimit}m";
+        string aiLim = info.AiRequestsLimit < 0 ? "Unlimited" : $"{info.AiRequestsLimit}";
+        string scanLim = info.ScreenScansLimit < 0 ? "Unlimited" : $"{info.ScreenScansLimit}";
+        AccountUsageSummary.Text = $"{info.Email} · Audio: {info.AudioSecondsUsed / 60}m/{audioLim} · AI: {info.AiRequestsUsed}/{aiLim} · Scans: {info.ScreenScansUsed}/{scanLim}";
+    }
+
+    private async void CloudLoginButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            CloudActionStatus.Foreground = (Brush)FindResource("TextSecondary");
+            CloudActionStatus.Text = "Signing in...";
+            var info = await _cloudAuth.LoginAsync(CloudServerUrlBox.Text.Trim(), CloudEmailBox.Text.Trim(), CloudPasswordBox.Password);
+            ApplyCloudAccountResult(info);
+            CloudActionStatus.Foreground = (Brush)FindResource("AccentGreen");
+            CloudActionStatus.Text = $"Signed in to {info.PlanName}. Click Save & Apply to use immediately.";
+        }
+        catch (Exception ex)
+        {
+            CloudActionStatus.Foreground = (Brush)FindResource("AccentRed");
+            CloudActionStatus.Text = ex.Message;
+        }
+    }
+
+    private async void CloudRegisterButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            CloudActionStatus.Foreground = (Brush)FindResource("TextSecondary");
+            CloudActionStatus.Text = "Creating 14-day trial account...";
+            string email = CloudEmailBox.Text.Trim();
+            string name = email.Contains('@') ? email.Split('@')[0] : "User";
+            var info = await _cloudAuth.RegisterAsync(CloudServerUrlBox.Text.Trim(), email, name, CloudPasswordBox.Password);
+            ApplyCloudAccountResult(info);
+            CloudActionStatus.Foreground = (Brush)FindResource("AccentGreen");
+            CloudActionStatus.Text = "Account created with 14-day Free Trial! Click Save & Apply.";
+        }
+        catch (Exception ex)
+        {
+            CloudActionStatus.Foreground = (Brush)FindResource("AccentRed");
+            CloudActionStatus.Text = ex.Message;
+        }
+    }
+
+    private async void CloudRefreshButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(UpdatedSettings.CloudAuthToken))
+        {
+            CloudActionStatus.Text = "Sign in first.";
+            return;
+        }
+        try
+        {
+            var info = await _cloudAuth.GetAccountAsync(CloudServerUrlBox.Text.Trim(), UpdatedSettings.CloudAuthToken);
+            ApplyCloudAccountResult(info);
+            CloudActionStatus.Foreground = (Brush)FindResource("AccentGreen");
+            CloudActionStatus.Text = "Subscription & usage refreshed.";
+        }
+        catch (Exception ex)
+        {
+            CloudActionStatus.Foreground = (Brush)FindResource("AccentRed");
+            CloudActionStatus.Text = ex.Message;
+        }
+    }
+
+    private void CloudLogoutButton_Click(object sender, RoutedEventArgs e)
+    {
+        UpdatedSettings.CloudAuthToken = string.Empty;
+        UpdatedSettings.CloudPlanName = string.Empty;
+        UpdatedSettings.CloudSubscriptionStatus = string.Empty;
+        CloudPasswordBox.Clear();
+        RefreshAccountSummaryUi(UpdatedSettings);
+        CloudActionStatus.Text = "Signed out.";
+    }
+
+    private async void RedeemLicenseButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(UpdatedSettings.CloudAuthToken))
+        {
+            CloudActionStatus.Foreground = (Brush)FindResource("AccentRed");
+            CloudActionStatus.Text = "Sign in first before redeeming a license key.";
+            return;
+        }
+        try
+        {
+            var info = await _cloudAuth.RedeemLicenseAsync(CloudServerUrlBox.Text.Trim(), UpdatedSettings.CloudAuthToken, LicenseKeyBox.Text.Trim());
+            ApplyCloudAccountResult(info);
+            LicenseKeyBox.Clear();
+            CloudActionStatus.Foreground = (Brush)FindResource("AccentGreen");
+            CloudActionStatus.Text = $"License activated! Plan is now {info.PlanName}.";
+        }
+        catch (Exception ex)
+        {
+            CloudActionStatus.Foreground = (Brush)FindResource("AccentRed");
+            CloudActionStatus.Text = ex.Message;
+        }
+    }
+
+    private void OpenPortalButton_Click(object sender, RoutedEventArgs e)
+    {
+        string url = string.IsNullOrWhiteSpace(CloudPortalUrlBox.Text) ? "http://localhost:5173" : CloudPortalUrlBox.Text.Trim();
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    }
+
     private static AppSettings CloneSettings(AppSettings s) => new()
     {
+        UseManagedCloudAi = s.UseManagedCloudAi,
+        CloudServerUrl = s.CloudServerUrl,
+        CloudPortalUrl = s.CloudPortalUrl,
+        CloudAuthToken = s.CloudAuthToken,
+        CloudUserEmail = s.CloudUserEmail,
+        CloudPlanName = s.CloudPlanName,
+        CloudSubscriptionStatus = s.CloudSubscriptionStatus,
         ExcludeFromCapture = s.ExcludeFromCapture,
         HideFromTaskbarAndAltTab = s.HideFromTaskbarAndAltTab,
         AlwaysOnTop = s.AlwaysOnTop,

@@ -12,6 +12,9 @@ public final class AiService {
     }
 
     public func activeModelDisplay(_ settings: AppSettings) -> String {
+        if settings.useManagedCloudAi {
+            return settings.cloudPlanName.isEmpty ? "Owl Cloud (Sign in)" : "Owl Cloud (\(settings.cloudPlanName))"
+        }
         switch settings.llmProvider {
         case .gemini: return settings.geminiLlmModel
         case .groq: return settings.groqLlmModel
@@ -22,6 +25,7 @@ public final class AiService {
     }
 
     public func hasSttCredentials(_ settings: AppSettings) -> Bool {
+        if settings.useManagedCloudAi { return !settings.cloudAuthToken.isEmpty }
         switch settings.sttProvider {
         case .gemini: return !settings.geminiApiKey.isEmpty
         case .groq: return !settings.groqApiKey.isEmpty
@@ -31,6 +35,7 @@ public final class AiService {
     }
 
     public func hasLlmCredentials(_ settings: AppSettings) -> Bool {
+        if settings.useManagedCloudAi { return !settings.cloudAuthToken.isEmpty }
         switch settings.llmProvider {
         case .gemini: return !settings.geminiApiKey.isEmpty
         case .groq: return !settings.groqApiKey.isEmpty
@@ -42,6 +47,10 @@ public final class AiService {
 
     public func transcribe(wavData: Data, settings: AppSettings) async throws -> String {
         guard wavData.count > 44 else { return "" }
+        if settings.useManagedCloudAi {
+            let raw = try await transcribeWithCloud(wavData: wavData, settings: settings)
+            return QuestionDetector.sanitizeTranscript(raw)
+        }
         let raw: String
         switch settings.sttProvider {
         case .gemini:
@@ -179,6 +188,35 @@ public final class AiService {
         settings: AppSettings,
         onDelta: @escaping @Sendable (String) -> Void
     ) async throws {
+        if settings.useManagedCloudAi {
+            let base = settings.cloudServerUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            if let pngData, !pngData.isEmpty {
+                try await streamCloudSse(
+                    endpoint: "\(base)/api/ai/analyze-screen",
+                    token: settings.cloudAuthToken,
+                    payload: [
+                        "systemPrompt": systemPrompt,
+                        "userPrompt": userPrompt,
+                        "imageBase64": pngData.base64EncodedString(),
+                        "fastMode": settings.fastLowLatencyMode
+                    ],
+                    onDelta: onDelta
+                )
+            } else {
+                try await streamCloudSse(
+                    endpoint: "\(base)/api/ai/answer",
+                    token: settings.cloudAuthToken,
+                    payload: [
+                        "systemPrompt": systemPrompt,
+                        "userPrompt": userPrompt,
+                        "fastMode": settings.fastLowLatencyMode
+                    ],
+                    onDelta: onDelta
+                )
+            }
+            return
+        }
+
         switch settings.llmProvider {
         case .gemini:
             try await streamGemini(systemPrompt: systemPrompt, userPrompt: userPrompt, pngData: pngData, settings: settings, onDelta: onDelta)
@@ -432,6 +470,59 @@ public final class AiService {
 
     private func apiError(_ message: String) -> NSError {
         NSError(domain: "OwlAI", code: -1, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
+    private func transcribeWithCloud(wavData: Data, settings: AppSettings) async throws -> String {
+        guard !settings.cloudAuthToken.isEmpty else {
+            throw apiError("Please sign in to your Owl AI account in Settings -> Account & Subscription.")
+        }
+        let base = settings.cloudServerUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let url = URL(string: "\(base)/api/ai/transcribe") else { throw apiError("Invalid Cloud Server URL.") }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(settings.cloudAuthToken)", forHTTPHeaderField: "Authorization")
+        req.httpBody = try JSONSerialization.data(withJSONObject: [
+            "audioBase64": wavData.base64EncodedString(),
+            "language": settings.meetingLanguage
+        ])
+
+        let (data, resp) = try await session.data(for: req)
+        try validateHttp(resp: resp, data: data)
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        return (json?["text"] as? String) ?? ""
+    }
+
+    private func streamCloudSse(
+        endpoint: String,
+        token: String,
+        payload: [String: Any],
+        onDelta: @escaping @Sendable (String) -> Void
+    ) async throws {
+        guard !token.isEmpty else {
+            throw apiError("Please sign in to your Owl AI account in Settings -> Account & Subscription.")
+        }
+        guard let url = URL(string: endpoint) else { throw apiError("Invalid Cloud Server URL.") }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+
+        let (bytes, resp) = try await session.bytes(for: req)
+        try await validateStreamHttp(resp: resp, bytes: bytes)
+
+        for try await line in bytes.lines {
+            guard line.hasPrefix("data:") else { continue }
+            let jsonStr = String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+            guard !jsonStr.isEmpty, jsonStr != "[DONE]",
+                  let data = jsonStr.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+            if let err = obj["error"] as? String { throw apiError(err) }
+            if let delta = obj["delta"] as? String, !delta.isEmpty { onDelta(delta) }
+        }
     }
 }
 

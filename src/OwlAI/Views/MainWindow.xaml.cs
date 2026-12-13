@@ -170,8 +170,30 @@ public partial class MainWindow : Window
         RootBorder.Opacity = OpacitySlider.Value;
         UpdateAutoAnswerUi();
         UpdateMicToggleUi();
+        UpdateAccountBadgeUi();
         UpdateZoneButtonsHighlight();
         ApplyStealthFlags();
+    }
+
+    private void UpdateAccountBadgeUi()
+    {
+        if (!_settings.UseManagedCloudAi)
+        {
+            AccountBadgeText.Text = "BYOK";
+            AccountBadgeText.Foreground = (Brush)FindResource("AccentBlue");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_settings.CloudAuthToken))
+        {
+            AccountBadgeText.Text = "Sign In";
+            AccountBadgeText.Foreground = (Brush)FindResource("AccentAmber");
+        }
+        else
+        {
+            AccountBadgeText.Text = string.IsNullOrWhiteSpace(_settings.CloudPlanName) ? "Subscribed" : _settings.CloudPlanName;
+            AccountBadgeText.Foreground = (Brush)FindResource("AccentGreen");
+        }
     }
 
     private void RestoreWindowBounds()
@@ -880,9 +902,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpenSettings()
+    private void OpenSettings(int initialTabIndex = 0)
     {
-        var dialog = new SettingsWindow(_settings, _aiService)
+        var dialog = new SettingsWindow(_settings, _aiService, initialTabIndex)
         {
             Owner = this
         };
@@ -962,7 +984,8 @@ public partial class MainWindow : Window
         RootBorder.Opacity = e.NewValue;
     }
 
-    private void SettingsButton_Click(object sender, RoutedEventArgs e) => OpenSettings();
+    private void AccountBadgeButton_Click(object sender, RoutedEventArgs e) => OpenSettings(0);
+    private void SettingsButton_Click(object sender, RoutedEventArgs e) => OpenSettings(1);
     private void HideButton_Click(object sender, RoutedEventArgs e) => ToggleVisibility();
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
 

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 public struct SettingsView: View {
@@ -5,8 +6,13 @@ public struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var draft: AppSettings
+    @State private var password = ""
+    @State private var licenseKey = ""
+    @State private var accountSummary = ""
+    @State private var cloudStatus = ""
     @State private var testStatus = ""
     @State private var stealthStatus = ""
+    private let cloudAuth = CloudAuthService()
 
     public init(vm: OwlAIViewModel) {
         self.vm = vm
@@ -23,6 +29,57 @@ public struct SettingsView: View {
             }
 
             TabView {
+                // Tab 0: Account & Subscription
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Toggle("Use Owl AI Managed Cloud (Subscription — no personal AI keys needed)", isOn: $draft.useManagedCloudAi)
+                        TextField("Cloud Backend URL", text: $draft.cloudServerUrl).textFieldStyle(.roundedBorder)
+                        TextField("Web Portal URL", text: $draft.cloudPortalUrl).textFieldStyle(.roundedBorder)
+
+                        Divider()
+                        HStack {
+                            Text(draft.cloudAuthToken.isEmpty ? "Not signed in" : "\(draft.cloudPlanName) (\(draft.cloudSubscriptionStatus))")
+                                .font(.subheadline.bold())
+                                .foregroundColor(draft.cloudAuthToken.isEmpty ? .orange : .green)
+                            Spacer()
+                            Button("Open Web Portal") {
+                                if let url = URL(string: draft.cloudPortalUrl) { NSWorkspace.shared.open(url) }
+                            }
+                        }
+                        if !accountSummary.isEmpty {
+                            Text(accountSummary).font(.caption).foregroundColor(.secondary)
+                        }
+
+                        TextField("Email", text: $draft.cloudUserEmail).textFieldStyle(.roundedBorder)
+                        SecureField("Password", text: $password).textFieldStyle(.roundedBorder)
+
+                        HStack {
+                            Button("Sign In") { signIn() }.buttonStyle(.borderedProminent)
+                            Button("Create Free Trial") { register() }
+                            Button("Refresh Quota") { refreshQuota() }
+                            Button("Sign Out") {
+                                draft.cloudAuthToken = ""
+                                draft.cloudPlanName = ""
+                                draft.cloudSubscriptionStatus = ""
+                                password = ""
+                                accountSummary = ""
+                                cloudStatus = "Signed out."
+                            }
+                        }
+
+                        Divider()
+                        HStack {
+                            TextField("License Key (OWL-PRO-...)", text: $licenseKey).textFieldStyle(.roundedBorder)
+                            Button("Redeem Key") { redeem() }.buttonStyle(.borderedProminent)
+                        }
+                        if !cloudStatus.isEmpty {
+                            Text(cloudStatus).font(.caption).foregroundColor(.secondary)
+                        }
+                    }
+                    .padding()
+                }
+                .tabItem { Text("Account & Subscription") }
+
                 // Tab 1: AI Models & Keys
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -162,6 +219,71 @@ public struct SettingsView: View {
             Text(label).frame(width: 150, alignment: .leading).font(.caption)
             TextField("API Key / URL", text: key).textFieldStyle(.roundedBorder)
             TextField("Model", text: model).textFieldStyle(.roundedBorder).frame(width: 170)
+        }
+    }
+
+    private func applyAccount(_ info: CloudAccountInfo) {
+        draft.cloudAuthToken = info.token
+        draft.cloudUserEmail = info.email
+        draft.cloudPlanName = info.planName
+        draft.cloudSubscriptionStatus = info.status
+        let aLim = info.audioMinutesLimit < 0 ? "Unlimited" : "\(info.audioMinutesLimit)m"
+        let aiLim = info.aiRequestsLimit < 0 ? "Unlimited" : "\(info.aiRequestsLimit)"
+        let scLim = info.screenScansLimit < 0 ? "Unlimited" : "\(info.screenScansLimit)"
+        accountSummary = "\(info.email) · Audio: \(info.audioSecondsUsed / 60)m/\(aLim) · AI: \(info.aiRequestsUsed)/\(aiLim) · Scans: \(info.screenScansUsed)/\(scLim)"
+    }
+
+    private func signIn() {
+        cloudStatus = "Signing in..."
+        Task {
+            do {
+                let info = try await cloudAuth.login(serverUrl: draft.cloudServerUrl, email: draft.cloudUserEmail, password: password)
+                applyAccount(info)
+                cloudStatus = "Signed in to \(info.planName). Click Save & Apply."
+            } catch {
+                cloudStatus = error.localizedDescription
+            }
+        }
+    }
+
+    private func register() {
+        cloudStatus = "Creating 14-day trial..."
+        Task {
+            do {
+                let name = draft.cloudUserEmail.split(separator: "@").first.map(String.init) ?? "User"
+                let info = try await cloudAuth.register(serverUrl: draft.cloudServerUrl, email: draft.cloudUserEmail, name: name, password: password)
+                applyAccount(info)
+                cloudStatus = "Trial created! Click Save & Apply."
+            } catch {
+                cloudStatus = error.localizedDescription
+            }
+        }
+    }
+
+    private func refreshQuota() {
+        guard !draft.cloudAuthToken.isEmpty else { cloudStatus = "Sign in first."; return }
+        Task {
+            do {
+                let info = try await cloudAuth.getAccount(serverUrl: draft.cloudServerUrl, token: draft.cloudAuthToken)
+                applyAccount(info)
+                cloudStatus = "Subscription refreshed."
+            } catch {
+                cloudStatus = error.localizedDescription
+            }
+        }
+    }
+
+    private func redeem() {
+        guard !draft.cloudAuthToken.isEmpty else { cloudStatus = "Sign in first."; return }
+        Task {
+            do {
+                let info = try await cloudAuth.redeemLicense(serverUrl: draft.cloudServerUrl, token: draft.cloudAuthToken, licenseKey: licenseKey)
+                applyAccount(info)
+                licenseKey = ""
+                cloudStatus = "License activated! Plan: \(info.planName)."
+            } catch {
+                cloudStatus = error.localizedDescription
+            }
         }
     }
 }

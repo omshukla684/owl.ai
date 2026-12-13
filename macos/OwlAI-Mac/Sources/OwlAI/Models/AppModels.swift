@@ -78,6 +78,14 @@ public struct AppSettings: Codable {
     public var sttProvider: SttProviderType = .gemini
     public var llmProvider: LlmProviderType = .gemini
 
+    public var useManagedCloudAi: Bool = true
+    public var cloudServerUrl: String = "http://localhost:4000"
+    public var cloudPortalUrl: String = "http://localhost:5173"
+    public var cloudAuthToken: String = ""
+    public var cloudUserEmail: String = ""
+    public var cloudPlanName: String = ""
+    public var cloudSubscriptionStatus: String = ""
+
     public var geminiApiKey: String = ""
     public var geminiSttModel: String = "gemini-2.5-flash"
     public var geminiLlmModel: String = "gemini-2.5-flash"

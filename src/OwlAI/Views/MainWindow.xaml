@@ -220,6 +220,15 @@
                                 ToolTip="Overlay Opacity"
                                 ValueChanged="OpacitySlider_ValueChanged" />
 
+                        <Button x:Name="AccountBadgeButton"
+                                Click="AccountBadgeButton_Click"
+                                Style="{StaticResource HudPillButton}"
+                                Padding="7,4"
+                                Margin="0,0,4,0"
+                                ToolTip="Account &amp; Subscription Plan">
+                            <TextBlock x:Name="AccountBadgeText" Text="Sign In" />
+                        </Button>
+
                         <Button Click="SettingsButton_Click"
                                 Style="{StaticResource HudPillButton}"
                                 Padding="8,4"

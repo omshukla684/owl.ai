@@ -26,6 +26,28 @@ Owl AI is a native Windows 10/11 desktop overlay inspired by Parakeet AI. It sta
 | `Ctrl + Shift + S` | Toggle Screen-Share Capture Exclusion |
 | `Ctrl + Alt + 1..6` | Snap window to 6-zone screen grid |
 
+## Subscription Backend & Web Portal (Managed Cloud AI)
+
+Owl AI runs in **Managed Cloud Subscription** mode by default (no personal AI API keys required by end users):
+
+1. **Configure & Start the Backend (`backend/`, port `4000`)**:
+   ```powershell
+   Copy-Item backend\.env.example backend\.env
+   # Add your GEMINI_API_KEY / GROQ_API_KEY / OPENAI_API_KEY and JWT_SECRET in backend\.env
+   node backend/src/index.js
+   ```
+   - Default Admin account seeded on first run: `admin@owlai.local` / `Admin@123456` (configurable via `ADMIN_EMAIL` / `ADMIN_PASSWORD`).
+   - Plans seeded in SQLite (`backend/data/owlai.db`): `free` (14-day trial), `pro`, `enterprise`.
+
+2. **Start the Separate Web Portal (`frontend/`, port `5173`)**:
+   ```powershell
+   node frontend/server.js
+   ```
+   Open `http://localhost:5173` for:
+   - User Sign Up / Sign In, Plan & Monthly Quota Dashboard, License Key Activation
+   - **Admin Console** (manage user subscriptions & generate `OWL-PRO-...` license keys)
+   - **Windows & macOS Installer Downloads**
+
 ## Install on Windows
 
 Run the GUI installer at `dist\Setup\OwlAI-Setup.exe` (or extract `dist\OwlAI-Windows-Setup.zip` on another Windows PC with [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/)):

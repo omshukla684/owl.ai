@@ -21,38 +21,66 @@ public sealed class AiService
         DefaultRequestVersion = HttpVersion.Version20
     };
 
-    public string GetActiveLlmModelDisplay(AppSettings settings) => settings.LlmProvider switch
+    public string GetActiveLlmModelDisplay(AppSettings settings)
     {
-        LlmProviderType.Gemini => settings.GeminiLlmModel,
-        LlmProviderType.Groq => settings.GroqLlmModel,
-        LlmProviderType.OpenAI => settings.OpenAiLlmModel,
-        LlmProviderType.OpenRouter => settings.OpenRouterModel,
-        LlmProviderType.CustomOpenAI => settings.CustomLlmModel,
-        _ => "unknown"
-    };
+        if (settings.UseManagedCloudAi)
+        {
+            return string.IsNullOrWhiteSpace(settings.CloudPlanName)
+                ? "Owl Cloud (Sign in)"
+                : $"Owl Cloud ({settings.CloudPlanName})";
+        }
 
-    public bool HasSttCredentials(AppSettings settings) => settings.SttProvider switch
-    {
-        SttProviderType.Gemini => !string.IsNullOrWhiteSpace(settings.GeminiApiKey),
-        SttProviderType.Groq => !string.IsNullOrWhiteSpace(settings.GroqApiKey),
-        SttProviderType.OpenAI => !string.IsNullOrWhiteSpace(settings.OpenAiApiKey),
-        SttProviderType.CustomWhisper => !string.IsNullOrWhiteSpace(settings.CustomSttUrl),
-        _ => false
-    };
+        return settings.LlmProvider switch
+        {
+            LlmProviderType.Gemini => settings.GeminiLlmModel,
+            LlmProviderType.Groq => settings.GroqLlmModel,
+            LlmProviderType.OpenAI => settings.OpenAiLlmModel,
+            LlmProviderType.OpenRouter => settings.OpenRouterModel,
+            LlmProviderType.CustomOpenAI => settings.CustomLlmModel,
+            _ => "unknown"
+        };
+    }
 
-    public bool HasLlmCredentials(AppSettings settings) => settings.LlmProvider switch
+    public bool HasSttCredentials(AppSettings settings)
     {
-        LlmProviderType.Gemini => !string.IsNullOrWhiteSpace(settings.GeminiApiKey),
-        LlmProviderType.Groq => !string.IsNullOrWhiteSpace(settings.GroqApiKey),
-        LlmProviderType.OpenAI => !string.IsNullOrWhiteSpace(settings.OpenAiApiKey),
-        LlmProviderType.OpenRouter => !string.IsNullOrWhiteSpace(settings.OpenRouterApiKey),
-        LlmProviderType.CustomOpenAI => !string.IsNullOrWhiteSpace(settings.CustomLlmUrl),
-        _ => false
-    };
+        if (settings.UseManagedCloudAi)
+            return !string.IsNullOrWhiteSpace(settings.CloudAuthToken);
+
+        return settings.SttProvider switch
+        {
+            SttProviderType.Gemini => !string.IsNullOrWhiteSpace(settings.GeminiApiKey),
+            SttProviderType.Groq => !string.IsNullOrWhiteSpace(settings.GroqApiKey),
+            SttProviderType.OpenAI => !string.IsNullOrWhiteSpace(settings.OpenAiApiKey),
+            SttProviderType.CustomWhisper => !string.IsNullOrWhiteSpace(settings.CustomSttUrl),
+            _ => false
+        };
+    }
+
+    public bool HasLlmCredentials(AppSettings settings)
+    {
+        if (settings.UseManagedCloudAi)
+            return !string.IsNullOrWhiteSpace(settings.CloudAuthToken);
+
+        return settings.LlmProvider switch
+        {
+            LlmProviderType.Gemini => !string.IsNullOrWhiteSpace(settings.GeminiApiKey),
+            LlmProviderType.Groq => !string.IsNullOrWhiteSpace(settings.GroqApiKey),
+            LlmProviderType.OpenAI => !string.IsNullOrWhiteSpace(settings.OpenAiApiKey),
+            LlmProviderType.OpenRouter => !string.IsNullOrWhiteSpace(settings.OpenRouterApiKey),
+            LlmProviderType.CustomOpenAI => !string.IsNullOrWhiteSpace(settings.CustomLlmUrl),
+            _ => false
+        };
+    }
 
     public async Task<string> TranscribeAsync(byte[] wavBytes, AppSettings settings, CancellationToken ct)
     {
         if (wavBytes.Length <= 44) return string.Empty;
+
+        if (settings.UseManagedCloudAi)
+        {
+            string cloudRaw = await TranscribeWithCloudAsync(wavBytes, settings, ct);
+            return QuestionDetector.SanitizeTranscript(cloudRaw);
+        }
 
         string raw = settings.SttProvider switch
         {
@@ -94,6 +122,17 @@ public sealed class AiService
     {
         string systemPrompt = BuildSystemPrompt(settings, followUpInstruction);
         string userPrompt = BuildUserPrompt(recentTranscript, explicitPrompt, followUpInstruction);
+
+        if (settings.UseManagedCloudAi)
+        {
+            await StreamCloudSseAsync(
+                $"{settings.CloudServerUrl.TrimEnd('/')}/api/ai/answer",
+                settings.CloudAuthToken,
+                new { systemPrompt, userPrompt, fastMode = settings.FastLowLatencyMode },
+                onDelta,
+                ct);
+            return;
+        }
 
         switch (settings.LlmProvider)
         {
@@ -164,6 +203,23 @@ public sealed class AiService
             "If it is a coding problem, give the optimal approach, time/space complexity, and complete clean code in a fenced code block.";
 
         string userPrompt = BuildScreenUserPrompt(recentTranscript, customInstruction);
+
+        if (settings.UseManagedCloudAi)
+        {
+            await StreamCloudSseAsync(
+                $"{settings.CloudServerUrl.TrimEnd('/')}/api/ai/analyze-screen",
+                settings.CloudAuthToken,
+                new
+                {
+                    systemPrompt,
+                    userPrompt,
+                    imageBase64 = Convert.ToBase64String(pngBytes),
+                    fastMode = settings.FastLowLatencyMode
+                },
+                onDelta,
+                ct);
+            return;
+        }
 
         switch (settings.LlmProvider)
         {
@@ -638,6 +694,86 @@ public sealed class AiService
         }
 
         return body.Length > 240 ? body[..240] : body;
+    }
+
+    private static async Task<string> TranscribeWithCloudAsync(byte[] wavBytes, AppSettings settings, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(settings.CloudAuthToken))
+            throw new InvalidOperationException("Please sign in to your Owl AI account in Settings -> Account & Subscription.");
+
+        string url = $"{settings.CloudServerUrl.TrimEnd('/')}/api/ai/transcribe";
+        var payload = new
+        {
+            audioBase64 = Convert.ToBase64String(wavBytes),
+            language = settings.MeetingLanguage
+        };
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+        };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.CloudAuthToken);
+
+        using var resp = await Http.SendAsync(req, ct);
+        string body = await resp.Content.ReadAsStringAsync(ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException($"Owl Cloud ({(int)resp.StatusCode}): {ExtractErrorMessage(body)}");
+        }
+
+        using var doc = JsonDocument.Parse(body);
+        return doc.RootElement.TryGetProperty("text", out var textEl)
+            ? textEl.GetString() ?? string.Empty
+            : string.Empty;
+    }
+
+    private static async Task StreamCloudSseAsync(
+        string endpointUrl,
+        string token,
+        object payload,
+        Action<string> onDelta,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+            throw new InvalidOperationException("Please sign in to your Owl AI account in Settings -> Account & Subscription.");
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, endpointUrl)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+        };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            string err = await resp.Content.ReadAsStringAsync(ct);
+            throw new HttpRequestException($"Owl Cloud ({(int)resp.StatusCode}): {ExtractErrorMessage(err)}");
+        }
+
+        await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+        using var reader = new StreamReader(stream);
+
+        while (!ct.IsCancellationRequested)
+        {
+            string? line = await reader.ReadLineAsync(ct);
+            if (line is null) break;
+            if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+
+            string json = line["data:".Length..].Trim();
+            if (string.IsNullOrEmpty(json) || json == "[DONE]") continue;
+
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("error", out var errEl))
+            {
+                throw new InvalidOperationException(errEl.GetString() ?? "Owl Cloud error");
+            }
+            if (doc.RootElement.TryGetProperty("delta", out var deltaEl))
+            {
+                string? delta = deltaEl.GetString();
+                if (!string.IsNullOrEmpty(delta))
+                    onDelta(delta);
+            }
+        }
     }
 }
 

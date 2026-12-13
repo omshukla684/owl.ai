@@ -201,6 +201,29 @@ void AssertEqual<T>(T expected, T actual, string name)
     string flash20Json = System.Text.Json.JsonSerializer.Serialize(
         AiService.BuildGeminiGenerationConfig("gemini-2.0-flash", 0.0, 256, disableThinking: true));
     AssertTrue(!flash20Json.Contains("thinkingConfig"), "Gemini 2.0 Flash omits thinkingConfig cleanly");
+
+    // Cloud Subscription credentials & parser checks
+    var cloudSettings = new AppSettings { UseManagedCloudAi = true, CloudAuthToken = "", CloudPlanName = "" };
+    var aiSvc = new AiService();
+    AssertTrue(!aiSvc.HasSttCredentials(cloudSettings), "Cloud STT requires sign-in token");
+    AssertTrue(!aiSvc.HasLlmCredentials(cloudSettings), "Cloud LLM requires sign-in token");
+
+    cloudSettings.CloudAuthToken = "jwt.token.here";
+    cloudSettings.CloudPlanName = "Owl Pro";
+    AssertTrue(aiSvc.HasSttCredentials(cloudSettings), "Cloud STT enabled when signed in");
+    AssertEqual("Owl Cloud (Owl Pro)", aiSvc.GetActiveLlmModelDisplay(cloudSettings), "Cloud display shows plan name");
+
+    string sampleAccJson = """
+        {
+          "token": "tok_abc",
+          "user": { "email": "u@example.com", "name": "U", "role": "user" },
+          "subscription": { "plan_id": "pro", "plan_name": "Owl Pro", "status": "active", "current_period_end": "2027-01-01T00:00:00Z", "audio_minutes_limit": 600, "ai_requests_limit": 1500, "screen_scans_limit": 300 },
+          "usage": { "audio_seconds": 120, "ai_requests": 5, "screen_scans": 2 }
+        }
+        """;
+    var parsedAcc = CloudAuthService.ParseAccount(sampleAccJson, "");
+    AssertEqual("Owl Pro", parsedAcc.PlanName, "CloudAuthService parses subscription plan");
+    AssertEqual(120, parsedAcc.AudioSecondsUsed, "CloudAuthService parses monthly audio seconds");
 }
 
 // 5. ScreenLayoutService 6-part grid geometry tests

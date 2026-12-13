@@ -87,6 +87,9 @@ public struct ContentView: View {
                 )
                 .frame(width: 48)
 
+                headerButton(accountBadgeText, textTint: vm.settings.cloudAuthToken.isEmpty ? .orange : .green) {
+                    vm.showSettings = true
+                }
                 headerButton("Settings") { vm.showSettings = true }
                 headerButton("_") { vm.toggleVisibility() }
                 headerButton("X", textTint: .red) {
@@ -256,6 +259,12 @@ public struct ContentView: View {
                 .cornerRadius(7)
         }
         .buttonStyle(.plain)
+    }
+
+    private var accountBadgeText: String {
+        if !vm.settings.useManagedCloudAi { return "BYOK" }
+        if vm.settings.cloudAuthToken.isEmpty { return "Sign In" }
+        return vm.settings.cloudPlanName.isEmpty ? "Subscribed" : vm.settings.cloudPlanName
     }
 
     private func sendManualPrompt() {

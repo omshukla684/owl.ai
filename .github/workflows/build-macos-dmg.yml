@@ -1,14 +1,45 @@
-name: Build macOS Installer (DMG & PKG)
+name: Build & Release Windows and macOS Installers
 
 on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
     paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'installer/**'
       - 'macos/**'
       - '.github/workflows/build-macos-dmg.yml'
 
 jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Build Windows Installer
+        shell: pwsh
+        run: .\installer\Build-Installer.ps1
+
+      - name: Run Windows Tests
+        shell: pwsh
+        run: |
+          dotnet build tests/OwlAI.Tests/OwlAI.Tests.csproj -c Release -o tests/OwlAI.Tests/bin/CIRun
+          .\tests\OwlAI.Tests\bin\CIRun\OwlAI.Tests.exe
+
+      - name: Upload Windows Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OwlAI-Windows-Installer
+          path: |
+            dist/OwlAI-Windows-Setup.zip
+            dist/Setup/OwlAI-Setup.exe
+
   build-macos:
     runs-on: macos-15
     steps:
@@ -23,7 +54,7 @@ jobs:
           chmod +x macos/OwlAI-Mac/scripts/build-dmg.sh
           ./macos/OwlAI-Mac/scripts/build-dmg.sh
 
-      - name: Upload macOS Installers
+      - name: Upload macOS Installer Artifact
         uses: actions/upload-artifact@v4
         with:
           name: OwlAI-macOS-Installers
@@ -31,3 +62,23 @@ jobs:
             dist/macos/OwlAI-macOS.dmg
             dist/macos/OwlAI-macOS.pkg
 
+  publish-release:
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish Installers to GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload latest release-assets/* --clobber --repo "${{ github.repository }}"
+          else
+            gh release create latest release-assets/* --title "Owl AI Installers" --notes "Latest Windows and macOS Owl AI installers." --repo "${{ github.repository }}"
+          fi

@@ -65,7 +65,16 @@ public sealed class AppSettings
     public bool LiveInterimTranscript { get; set; } = true;
     public bool FastLowLatencyMode { get; set; } = true;
 
-    // AI Providers & Keys
+    // Subscription & Managed Cloud AI
+    public bool UseManagedCloudAi { get; set; } = true;
+    public string CloudServerUrl { get; set; } = "http://localhost:4000";
+    public string CloudPortalUrl { get; set; } = "http://localhost:5173";
+    public string CloudAuthToken { get; set; } = string.Empty;
+    public string CloudUserEmail { get; set; } = string.Empty;
+    public string CloudPlanName { get; set; } = string.Empty;
+    public string CloudSubscriptionStatus { get; set; } = string.Empty;
+
+    // AI Providers & Keys (when UseManagedCloudAi is false / BYOK)
     public SttProviderType SttProvider { get; set; } = SttProviderType.Gemini;
     public LlmProviderType LlmProvider { get; set; } = LlmProviderType.Gemini;
 

@@ -13,6 +13,14 @@ dist/
 *.xcodeproj
 DerivedData/
 
+# Backend & Secrets
+backend/.env
+backend/data/
+*.db
+*.db-shm
+*.db-wal
+
 # OS & Temp
 .DS_Store
 Thumbs.db
+

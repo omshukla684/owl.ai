@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OWL AI — Invisible Meeting &amp; Interview Copilot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="grid-overlay"></div>
+  </div>
+
+  <div id="app">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand" id="nav-home">
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
+              <rect x="2" y="2" width="28" height="28" rx="8" fill="#0B1220" stroke="url(#owlGrad)" stroke-width="2"/>
+              <path d="M7 10L16 14L25 10" stroke="url(#owlGrad)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="11.2" cy="17" r="3.4" fill="#070B14" stroke="#38BDF8" stroke-width="1.6"/>
+              <circle cx="20.8" cy="17" r="3.4" fill="#070B14" stroke="#38BDF8" stroke-width="1.6"/>
+              <circle cx="11.2" cy="17" r="1.3" fill="#BAE6FD"/>
+              <circle cx="20.8" cy="17" r="1.3" fill="#BAE6FD"/>
+              <path d="M14.5 21.2L17.5 21.2L16 24.2Z" fill="#818CF8"/>
+              <defs>
+                <linearGradient id="owlGrad" x1="2" y1="2" x2="30" y2="30" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#38BDF8"/>
+                  <stop offset="1" stop-color="#818CF8"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <span class="brand-name">OWL AI</span>
+          <span class="tag">Stealth v1.0</span>
+        </div>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <button class="nav-btn active" data-tab="overview">Overview</button>
+          <button class="nav-btn" data-tab="plans">Pricing</button>
+          <button class="nav-btn" data-tab="dashboard" id="tab-dashboard">My Subscription</button>
+          <button class="nav-btn hidden" data-tab="admin" id="tab-admin">Admin Console</button>
+        </nav>
+
+        <div class="auth-actions" id="auth-header-actions"></div>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <!-- Overview & Downloads -->
+      <section id="view-overview" class="view">
+        <div class="hero">
+          <div class="hero-copy">
+            <div class="eyebrow">
+              <span class="pulse-dot"></span>
+              <span>Undetectable by Zoom, Meet, Teams, Discord &amp; OBS</span>
+            </div>
+            <h1>
+              Think faster in every call.<br />
+              <span class="gradient-text">Completely invisible on screen share.</span>
+            </h1>
+            <p class="hero-sub">
+              Owl AI captures live meeting audio natively, detects questions in milliseconds, solves coding or quiz screens on demand,
+              and streams crisp answers into an overlay only your physical monitor can see.
+            </p>
+
+            <div class="hero-cta">
+              <button class="btn primary lg" id="hero-download-win">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5L10.5 4.4V11.5H3V5.5ZM11.5 4.2L21 2.8V11.5H11.5V4.2ZM3 12.5H10.5V19.6L3 18.5V12.5ZM11.5 12.5H21V21.2L11.5 19.8V12.5Z"/></svg>
+                <span>Download for Windows</span>
+              </button>
+              <button class="btn secondary lg" id="hero-download-mac">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M16.36 12.76c-.03-2.55 2.08-3.78 2.18-3.84-1.19-1.74-3.04-1.98-3.7-2.01-1.56-.16-3.07.93-3.87.93-.8 0-2.03-.91-3.35-.89-1.71.03-3.3 1-4.18 2.53-1.8 3.12-.46 7.73 1.28 10.26.86 1.24 1.88 2.63 3.22 2.58 1.3-.05 1.79-.84 3.36-.84 1.56 0 2.01.84 3.37.81 1.4-.03 2.28-1.26 3.13-2.51.99-1.44 1.39-2.84 1.42-2.91-.03-.01-2.83-1.09-2.86-4.07zM13.84 5.34c.71-.86 1.19-2.06 1.06-3.26-1.02.04-2.27.68-3 1.54-.65.75-1.22 1.98-1.07 3.15 1.14.09 2.3-.57 3.01-1.43z"/></svg>
+                <span>Download for macOS</span>
+              </button>
+              <button class="btn ghost lg" id="hero-open-auth">Start 14-Day Free Trial</button>
+            </div>
+            <div id="download-meta" class="download-meta">Checking installer packages...</div>
+          </div>
+
+          <!-- Interactive Live Stealth Preview Mockup -->
+          <div class="preview-stage">
+            <div class="preview-toolbar">
+              <div class="window-dots"><span></span><span></span><span></span></div>
+              <span class="preview-title">Live Meeting Preview</span>
+              <div class="mode-switch" id="stealth-sim-toggle" role="group" aria-label="Preview mode">
+                <button class="mode-btn active" data-mode="local">Your Screen</button>
+                <button class="mode-btn" data-mode="shared">What Others See</button>
+              </div>
+            </div>
+
+            <div class="preview-canvas" id="preview-canvas">
+              <!-- Underlying Meeting Window -->
+              <div class="mock-meeting">
+                <div class="mock-call-bar">
+                  <span class="live-pill">REC · Interview Call</span>
+                  <span class="muted small">System Design Round</span>
+                </div>
+                <div class="mock-speaker-box">
+                  <div class="avatar-ring">IR</div>
+                  <div>
+                    <div class="mock-name">Interviewer</div>
+                    <div class="mock-quote">“How would you design a distributed rate limiter across multiple regions?”</div>
+                  </div>
+                </div>
+                <div class="mock-code-preview">
+                  <span class="code-line">// Shared editor visible to everyone</span>
+                  <span class="code-line">class RateLimiter { allowRequest(key: string): boolean }</span>
+                </div>
+              </div>
+
+              <!-- Floating Owl AI Stealth Overlay -->
+              <div class="mock-owl-overlay" id="mock-owl-overlay">
+                <div class="owl-hud-top">
+                  <span class="owl-mini-logo">OWL AI</span>
+                  <span class="stealth-chip">● STEALTH ON</span>
+                  <span class="latency-chip">380ms</span>
+                </div>
+                <div class="owl-hud-q">Detected: Distributed rate limiter across regions</div>
+                <div class="owl-hud-a">
+                  <div><strong>Direct Answer:</strong> Use a token bucket backed by regional Redis clusters with local in-memory bursts.</div>
+                  <div class="owl-bullet">• <span>Use <strong>Redis Lua</strong> atomic scripts to prevent race conditions.</span></div>
+                  <div class="owl-bullet">• <span>Fail-open on Redis timeout to protect core traffic.</span></div>
+                </div>
+              </div>
+
+              <div class="shared-notice" id="shared-notice">
+                <span>Screen Share Active — Owl AI is 100% invisible to viewers</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bento Features -->
+        <div class="bento-grid">
+          <div class="bento-card">
+            <div class="icon-badge blue">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <h3>Zero-Capture Stealth</h3>
+            <p>Built into the display pipeline so screen-sharing apps never see or capture the Owl AI window—even in full-screen share.</p>
+          </div>
+
+          <div class="bento-card">
+            <div class="icon-badge violet">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+            </div>
+            <h3>Zero-Cable System Audio</h3>
+            <p>Listens directly to meeting participants with no virtual audio drivers required, delivering live transcripts and instant answers.</p>
+          </div>
+
+          <div class="bento-card">
+            <div class="icon-badge emerald">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            </div>
+            <h3>1-Click Screen Vision Solver</h3>
+            <p>Press <code>Ctrl+Shift+A</code> / <code>Cmd+Shift+A</code> to capture LeetCode, HackerRank, slides, or terminal errors—excluding Owl AI automatically.</p>
+          </div>
+
+          <div class="bento-card">
+            <div class="icon-badge amber">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            </div>
+            <h3>6-Zone Grid &amp; Cloud Sync</h3>
+            <p>Snap Owl AI cleanly into any 1/6th screen zone, click bullets to copy, or sign in once across Windows &amp; macOS with Managed Cloud AI.</p>
+          </div>
+        </div>
+
+        <!-- Dedicated Installer Cards -->
+        <div class="download-strip">
+          <div class="card dl-card">
+            <div class="dl-head">
+              <div>
+                <span class="pill">Windows 10 / 11 (x64)</span>
+                <h3>Owl AI for Windows</h3>
+              </div>
+              <button class="btn primary" id="card-dl-win">Download Installer</button>
+            </div>
+            <p class="muted small">Guided Windows Setup with Start Menu &amp; Desktop shortcuts and one-click uninstall from Windows Settings.</p>
+          </div>
+
+          <div class="card dl-card">
+            <div class="dl-head">
+              <div>
+                <span class="pill violet">macOS 13+ (Universal)</span>
+                <h3>Owl AI for macOS</h3>
+              </div>
+              <button class="btn secondary" id="card-dl-mac">Download .dmg</button>
+            </div>
+            <p class="muted small">Universal Apple Silicon &amp; Intel app. If macOS prompts on first launch, open via <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pricing / Plans -->
+      <section id="view-plans" class="view hidden">
+        <div class="section-head">
+          <span class="pill">Simple Plans · All AI Included</span>
+          <h2>Choose your Owl AI plan</h2>
+          <p class="muted">Every plan includes Windows &amp; macOS apps, Screen-Share Stealth, Live Audio Auto-Answers, and Screen Vision.</p>
+        </div>
+        <div id="plans-grid" class="plans-grid"></div>
+      </section>
+
+      <!-- Subscriber Dashboard -->
+      <section id="view-dashboard" class="view hidden">
+        <div id="dashboard-guest" class="card center-box hidden">
+          <div class="icon-badge blue center-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </div>
+          <h2>Sign in to manage your Owl AI subscription</h2>
+          <p class="muted">Use the same email &amp; password inside the Windows and macOS Owl AI apps.</p>
+          <button class="btn primary lg" id="dash-signin-btn">Sign In / Create Free Trial</button>
+        </div>
+
+        <div id="dashboard-authed" class="hidden">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="muted small">Active Subscription</div>
+                  <h2 id="sub-plan-name">—</h2>
+                </div>
+                <span id="sub-status-badge" class="pill">—</span>
+              </div>
+              <div class="kv-list">
+                <div><span>Account</span><strong id="sub-email">—</strong></div>
+                <div><span>Current Period Ends</span><strong id="sub-period-end">—</strong></div>
+                <div><span>License Key</span><strong id="sub-license" class="mono">—</strong></div>
+              </div>
+              <div class="btn-row">
+                <button class="btn ghost" id="btn-refresh-sub">Refresh Status</button>
+                <button class="btn danger" id="btn-cancel-sub">Cancel Subscription</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>Activate or Upgrade License Key</h3>
+              <p class="muted small">Enter an activation key issued by your administrator (e.g. <code>OWL-PRO-XXXX-XXXX-XXXX</code>).</p>
+              <form id="redeem-form" class="inline-form">
+                <input type="text" id="redeem-code" class="mono" placeholder="OWL-PRO-..." required />
+                <button type="submit" class="btn primary">Activate</button>
+              </form>
+
+              <hr class="divider" />
+              <h3>Desktop App Installers</h3>
+              <div class="btn-row">
+                <button class="btn primary" id="dash-dl-win">Windows Installer</button>
+                <button class="btn secondary" id="dash-dl-mac">macOS (.dmg)</button>
+              </div>
+              <p class="muted small mt-12">After installing, open <strong>Settings → Account &amp; Subscription</strong> and sign in with your account.</p>
+            </div>
+          </div>
+
+          <div class="card mt-20">
+            <div class="card-head">
+              <h3>Monthly Usage &amp; Quotas (<span id="usage-month">—</span>)</h3>
+              <span class="muted small">Resets monthly</span>
+            </div>
+            <div class="quota-grid">
+              <div class="quota-item">
+                <div class="quota-head"><span>Meeting Audio</span><strong id="q-audio-label">—</strong></div>
+                <div class="bar"><div class="bar-fill" id="q-audio-bar"></div></div>
+              </div>
+              <div class="quota-item">
+                <div class="quota-head"><span>AI Auto-Answers</span><strong id="q-ai-label">—</strong></div>
+                <div class="bar"><div class="bar-fill" id="q-ai-bar"></div></div>
+              </div>
+              <div class="quota-item">
+                <div class="quota-head"><span>Screen Vision Scans</span><strong id="q-scan-label">—</strong></div>
+                <div class="bar"><div class="bar-fill" id="q-scan-bar"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Admin Console -->
+      <section id="view-admin" class="view hidden">
+        <div class="section-head compact">
+          <div>
+            <span class="pill">Admin Console</span>
+            <h2>Users, Subscriptions &amp; License Keys</h2>
+          </div>
+          <button class="btn ghost" id="btn-admin-refresh">Refresh Data</button>
+        </div>
+
+        <div class="stats-row" id="admin-stats"></div>
+
+        <div class="card mt-20">
+          <h3>Generate Subscription License Keys</h3>
+          <p class="muted small">Click any generated key chip below to copy it to your clipboard.</p>
+          <form id="gen-license-form" class="inline-form wrap">
+            <select id="lic-plan">
+              <option value="pro">Owl Pro (pro)</option>
+              <option value="enterprise">Owl Unlimited (enterprise)</option>
+              <option value="free">Free Trial (free)</option>
+            </select>
+            <input type="number" id="lic-days" value="30" min="1" placeholder="Days" title="Duration in days" />
+            <input type="number" id="lic-uses" value="1" min="1" placeholder="Max uses" title="Max activations" />
+            <input type="number" id="lic-count" value="1" min="1" max="25" placeholder="Qty" title="Number of keys" />
+            <button type="submit" class="btn primary">Generate Keys</button>
+          </form>
+          <div id="generated-keys-box" class="keys-list"></div>
+        </div>
+
+        <div class="card mt-20">
+          <div class="card-head">
+            <h3>Registered Users &amp; Plans</h3>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Role</th>
+                  <th>Plan</th>
+                  <th>Status</th>
+                  <th>Expires</th>
+                  <th>Usage (Audio / AI / Scans)</th>
+                  <th>Assign Plan</th>
+                </tr>
+              </thead>
+              <tbody id="admin-users-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Auth Modal -->
+    <div id="auth-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="card-head">
+          <div>
+            <span class="muted small">Owl AI Account</span>
+            <h3 id="auth-modal-title">Sign In to Owl AI</h3>
+          </div>
+          <button class="btn ghost" id="auth-close">X</button>
+        </div>
+        <div class="auth-tabs">
+          <button class="tab-pill active" id="mode-login">Sign In</button>
+          <button class="tab-pill" id="mode-register">Create Account</button>
+        </div>
+        <form id="auth-form" class="stack-form">
+          <input type="text" id="auth-name" class="hidden" placeholder="Full Name" />
+          <input type="email" id="auth-email" placeholder="Email address" required />
+          <input type="password" id="auth-password" placeholder="Password (min 6 chars)" required />
+          <button type="submit" class="btn primary full lg" id="auth-submit-btn">Sign In</button>
+        </form>
+        <p class="muted small mt-12">Works across both the Web Portal and the Windows / macOS desktop apps.</p>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
