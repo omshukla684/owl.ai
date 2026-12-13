@@ -1,0 +1,303 @@
+<Window x:Class="OwlAI.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Owl AI Settings"
+        Width="680"
+        Height="590"
+        WindowStartupLocation="CenterOwner"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False">
+    <Border Background="#F50D111A"
+            BorderBrush="#5538BDF8"
+            BorderThickness="1.2"
+            CornerRadius="14"
+            Margin="6">
+        <Grid Margin="16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <DockPanel Grid.Row="0" Margin="0,0,0,12" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <TextBlock Text="Owl AI — Configuration &amp; Stealth"
+                           FontSize="15"
+                           FontWeight="Bold"
+                           Foreground="{StaticResource TextPrimary}"
+                           VerticalAlignment="Center" />
+                <Button Content="X"
+                        Click="CancelButton_Click"
+                        Style="{StaticResource HudPillButton}"
+                        DockPanel.Dock="Right"
+                        HorizontalAlignment="Right"
+                        Padding="9,4" />
+            </DockPanel>
+
+            <!-- Tabbed Settings -->
+            <TabControl Grid.Row="1"
+                        Background="#CC151B28"
+                        BorderBrush="{StaticResource BorderSubtle}"
+                        BorderThickness="1"
+                        Padding="12">
+                <TabControl.Resources>
+                    <Style TargetType="TabItem">
+                        <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="FontSize" Value="12.5" />
+                        <Setter Property="FontWeight" Value="SemiBold" />
+                        <Setter Property="Padding" Value="12,7" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="TabItem">
+                                    <Border x:Name="TabBorder"
+                                            Background="{TemplateBinding Background}"
+                                            CornerRadius="8,8,0,0"
+                                            Padding="{TemplateBinding Padding}"
+                                            Margin="0,0,4,0"
+                                            Cursor="Hand">
+                                        <ContentPresenter ContentSource="Header" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="TabBorder" Property="Background" Value="#FF1E293B" />
+                                            <Setter Property="Foreground" Value="{StaticResource AccentBlue}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </TabControl.Resources>
+
+                <!-- Tab 1: AI Models & Keys -->
+                <TabItem Header="AI Models &amp; Keys">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="4">
+                            <TextBlock Text="Providers" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,8" />
+                            <Grid Margin="0,0,0,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Text="Speech-to-Text Provider" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,0,8" />
+                                <ComboBox x:Name="SttProviderCombo" Grid.Column="1" Margin="0,0,0,8" Padding="6,4" SelectionChanged="ProviderCombo_SelectionChanged" />
+
+                                <TextBlock Grid.Row="1" Text="Answer / Vision AI Provider" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                                <ComboBox x:Name="LlmProviderCombo" Grid.Row="1" Grid.Column="1" Padding="6,4" SelectionChanged="ProviderCombo_SelectionChanged" />
+                            </Grid>
+
+                            <TextBlock Text="API Keys &amp; Models (stored locally in %LocalAppData%\OwlAI\settings.json)" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,4,0,8" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="155" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="180" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Text="Gemini API Key / Model" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,0,8" />
+                                <TextBox x:Name="GeminiKeyBox" Grid.Column="1" Style="{StaticResource HudTextBox}" Margin="0,0,8,8" />
+                                <TextBox x:Name="GeminiModelBox" Grid.Column="2" Style="{StaticResource HudTextBox}" Margin="0,0,0,8" ToolTip="e.g. gemini-2.5-flash" />
+
+                                <TextBlock Grid.Row="1" Text="Groq Key / LLM Model" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,0,8" />
+                                <TextBox x:Name="GroqKeyBox" Grid.Row="1" Grid.Column="1" Style="{StaticResource HudTextBox}" Margin="0,0,8,8" />
+                                <TextBox x:Name="GroqLlmModelBox" Grid.Row="1" Grid.Column="2" Style="{StaticResource HudTextBox}" Margin="0,0,0,8" ToolTip="e.g. llama-3.3-70b-versatile" />
+
+                                <TextBlock Grid.Row="2" Text="Groq Whisper Model" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,0,8" />
+                                <TextBox x:Name="GroqSttModelBox" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource HudTextBox}" Margin="0,0,0,8" />
+
+                                <TextBlock Grid.Row="3" Text="OpenAI Key / LLM" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,0,8" />
+                                <TextBox x:Name="OpenAiKeyBox" Grid.Row="3" Grid.Column="1" Style="{StaticResource HudTextBox}" Margin="0,0,8,8" />
+                                <TextBox x:Name="OpenAiLlmModelBox" Grid.Row="3" Grid.Column="2" Style="{StaticResource HudTextBox}" Margin="0,0,0,8" />
+
+                                <TextBlock Grid.Row="4" Text="OpenAI STT Model" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,0,8" />
+                                <TextBox x:Name="OpenAiSttModelBox" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource HudTextBox}" Margin="0,0,0,8" ToolTip="whisper-1 or gpt-4o-mini-transcribe" />
+
+                                <TextBlock Grid.Row="5" Text="OpenRouter Key / Model" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,0,8" />
+                                <TextBox x:Name="OpenRouterKeyBox" Grid.Row="5" Grid.Column="1" Style="{StaticResource HudTextBox}" Margin="0,0,8,8" />
+                                <TextBox x:Name="OpenRouterModelBox" Grid.Row="5" Grid.Column="2" Style="{StaticResource HudTextBox}" Margin="0,0,0,8" />
+
+                                <TextBlock Grid.Row="6" Text="Custom / Ollama URL" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                                <TextBox x:Name="CustomLlmUrlBox" Grid.Row="6" Grid.Column="1" Style="{StaticResource HudTextBox}" Margin="0,0,8,0" ToolTip="e.g. http://localhost:11434/v1" />
+                                <TextBox x:Name="CustomLlmModelBox" Grid.Row="6" Grid.Column="2" Style="{StaticResource HudTextBox}" ToolTip="e.g. llama3.2" />
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                <Button x:Name="TestConnectionButton"
+                                        Content="Test AI Connection"
+                                        Click="TestConnectionButton_Click"
+                                        Style="{StaticResource HudPillButton}" />
+                                <TextBlock x:Name="TestConnectionResult"
+                                           Margin="12,0,0,0"
+                                           VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           FontSize="12"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- Tab 2: Audio & Auto-Answer -->
+                <TabItem Header="Audio &amp; Auto-Answer">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="4">
+                            <TextBlock Text="Meeting Audio Sources (Windows WASAPI)" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,8" />
+                            <CheckBox x:Name="CaptureSystemCheck" Content="Capture System Audio (Loopback — hears Zoom, Meet, Teams, Discord speakers)" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8" />
+                            <CheckBox x:Name="CaptureMicCheck" Content="Capture Microphone (transcribes what you say as [You])" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8" />
+                            <CheckBox x:Name="AutoAnswerOnMicCheck" Content="Also trigger Auto-Answer when speaking into Microphone (great for solo testing)" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8" />
+                            <CheckBox x:Name="LiveInterimCheck" Content="Live interim transcript preview while speaker is talking" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8" />
+                            <CheckBox x:Name="FastLowLatencyCheck" Content="Ultra-fast low-latency mode (disables Gemini 2.5 thinking delay for instant answers)" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,14" />
+
+                            <Grid Margin="0,0,0,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="195" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="65" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Text="VAD Sensitivity (lower = quieter)" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,0,10" />
+                                <Slider x:Name="VadSlider" Grid.Column="1" Minimum="0.001" Maximum="0.050" TickFrequency="0.001" Margin="0,0,10,10" ValueChanged="VadSlider_ValueChanged" />
+                                <TextBlock x:Name="VadValueText" Grid.Column="2" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,0,10" />
+
+                                <TextBlock Grid.Row="1" Text="Pause to End Utterance (ms)" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,0,10" />
+                                <Slider x:Name="SilenceSlider" Grid.Row="1" Grid.Column="1" Minimum="250" Maximum="1800" TickFrequency="50" Margin="0,0,10,10" ValueChanged="SilenceSlider_ValueChanged" />
+                                <TextBlock x:Name="SilenceValueText" Grid.Row="1" Grid.Column="2" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,0,10" />
+
+                                <TextBlock Grid.Row="2" Text="Meeting Language Code" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                                <TextBox x:Name="LanguageBox" Grid.Row="2" Grid.Column="1" Style="{StaticResource HudTextBox}" ToolTip="ISO code like en, hi, es, fr" />
+                            </Grid>
+
+                            <TextBlock Text="Auto-Answer Behavior" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,4,0,8" />
+                            <CheckBox x:Name="AutoAnswerCheck" Content="Automatically generate answers while listening" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,10" />
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="195" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Text="Auto-Answer Trigger Mode" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,0,10" />
+                                <ComboBox x:Name="AutoAnswerModeCombo" Grid.Column="1" Padding="6,4" Margin="0,0,0,10" />
+
+                                <TextBlock Grid.Row="1" Text="Answer Style" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                                <ComboBox x:Name="AnswerStyleCombo" Grid.Row="1" Grid.Column="1" Padding="6,4" />
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- Tab 3: Resume & Meeting Context -->
+                <TabItem Header="Context &amp; Resume">
+                    <Grid Margin="4">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="110" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Text="Resume / Role / Product Brief (Owl AI tailors answers to this)" Foreground="{StaticResource AccentBlue}" FontWeight="Bold" Margin="0,0,0,6" />
+                        <TextBox x:Name="UserContextBox"
+                                 Grid.Row="1"
+                                 Style="{StaticResource HudTextBox}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 Margin="0,0,0,12" />
+
+                        <TextBlock Grid.Row="2" Text="Custom System Instructions (optional)" Foreground="{StaticResource AccentBlue}" FontWeight="Bold" Margin="0,0,0,6" />
+                        <TextBox x:Name="CustomPromptBox"
+                                 Grid.Row="3"
+                                 Style="{StaticResource HudTextBox}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto" />
+                    </Grid>
+                </TabItem>
+
+                <!-- Tab 4: Stealth & Hotkeys -->
+                <TabItem Header="Stealth, Grid &amp; Hotkeys">
+                    <StackPanel Margin="4">
+                        <TextBlock Text="Windows Screen-Share Protection &amp; Layout" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,8" />
+                        <CheckBox x:Name="ExcludeCaptureCheck" Content="Exclude Owl AI windows from screen capture (Win32 WDA_EXCLUDEFROMCAPTURE)" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8" />
+                        <CheckBox x:Name="HideTaskbarCheck" Content="Hide from Taskbar &amp; Alt+Tab Switcher (WS_EX_TOOLWINDOW)" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8" />
+                        <CheckBox x:Name="AlwaysOnTopCheck" Content="Always On Top of meeting windows" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,10" />
+
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="195" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Screen Position (6-Zone Grid)" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                            <ComboBox x:Name="ScreenZoneCombo" Grid.Column="1" Padding="6,4" />
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <Button Content="Verify Capture Protection Now"
+                                    Click="VerifyStealthButton_Click"
+                                    Style="{StaticResource HudPillButton}" />
+                            <TextBlock x:Name="StealthVerifyResult"
+                                       Margin="12,0,0,0"
+                                       VerticalAlignment="Center"
+                                       Foreground="{StaticResource AccentGreen}"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <TextBlock Text="Global Hotkeys (work even while meeting app is focused)" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,4,0,8" />
+                        <Border Background="#FF0F1623" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12">
+                            <StackPanel>
+                                <TextBlock Text="Ctrl + Shift + A       Capture &amp; Analyze Screen with AI Vision" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,4" />
+                                <TextBlock Text="Ctrl + Shift + Space   Answer latest meeting context right now" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,4" />
+                                <TextBlock Text="Ctrl + Shift + L       Start / Pause listening to meeting audio" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,4" />
+                                <TextBlock Text="Ctrl + Shift + H       Toggle Hide / Show Overlay (panic hide)" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,4" />
+                                <TextBlock Text="Ctrl + Shift + T       Toggle Ghost Click-Through mode" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,4" />
+                                <TextBlock Text="Ctrl + Shift + S       Toggle Screen-Share Stealth protection" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,4" />
+                                <TextBlock Text="Ctrl + Alt + 1..6      Snap window to 6-part screen zone (Top L/C/R, Bot L/C/R)" Foreground="{StaticResource TextPrimary}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </TabItem>
+            </TabControl>
+
+            <!-- Footer Buttons -->
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                <Button Content="Cancel"
+                        Click="CancelButton_Click"
+                        Style="{StaticResource HudPillButton}"
+                        Margin="0,0,8,0"
+                        Padding="14,7" />
+                <Button Content="Save &amp; Apply"
+                        Click="SaveButton_Click"
+                        Style="{StaticResource PrimaryActionButton}"
+                        Padding="16,7" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

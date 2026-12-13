@@ -1,0 +1,18 @@
+# .NET / Visual Studio
+bin/
+obj/
+*.user
+*.suo
+*.pdb
+src/OwlAI.Installer/Payload/*.zip
+dist/
+
+# Swift / macOS
+.build/
+.swiftpm/
+*.xcodeproj
+DerivedData/
+
+# OS & Temp
+.DS_Store
+Thumbs.db
