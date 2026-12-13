@@ -1,18 +1,17 @@
-# Exclude desktop native sources & build artifacts from Vercel uploads
-src/
-tests/
-macos/
-installer/
-dist/
-.github/
-.git/
-backend/data/
-backend/.env
-*.sln
-*.exe
-*.dll
-*.pdb
-*.zip
-*.dmg
-*.pkg
-
+# Exclude desktop native sources & build artifacts from Vercel uploads (anchored to repo root!)
+/src/
+/tests/
+/macos/
+/installer/
+/dist/
+/.github/
+/.git/
+/backend/data/
+/backend/.env
+/*.sln
+/*.exe
+/*.dll
+/*.pdb
+/*.zip
+/*.dmg
+/*.pkg

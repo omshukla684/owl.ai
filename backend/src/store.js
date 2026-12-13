@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import pg from 'pg';
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -86,8 +87,7 @@ export function createPostgresStore(config) {
   async function getPool() {
     if (!poolPromise) {
       poolPromise = (async () => {
-        const pgMod = await import('pg');
-        const Pool = pgMod.Pool || pgMod.default?.Pool;
+        const Pool = pg.Pool;
         const isLocal =
           (config.pgHost && (config.pgHost === 'localhost' || config.pgHost === '127.0.0.1')) ||
           (config.databaseUrl && (config.databaseUrl.includes('localhost') || config.databaseUrl.includes('127.0.0.1')));
