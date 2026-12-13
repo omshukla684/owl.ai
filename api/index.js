@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveBackendConfig } from '../backend/src/env.js';
 import { createRequestHandler } from '../backend/src/server.js';
-import { createMemoryStore, createSupabaseStore } from '../backend/src/store.js';
+import { createConfiguredStore } from '../backend/src/store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
@@ -12,8 +12,7 @@ let cachedHandler = null;
 function getHandler() {
   if (!cachedHandler) {
     const config = resolveBackendConfig();
-    const hasSupabase = Boolean(config.supabaseUrl && config.supabaseServiceKey);
-    const store = hasSupabase ? createSupabaseStore(config) : createMemoryStore(config);
+    const store = createConfiguredStore(config);
     cachedHandler = createRequestHandler({
       store,
       config,

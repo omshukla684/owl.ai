@@ -35,8 +35,17 @@ export function resolveBackendConfig() {
     adminEmail: process.env.ADMIN_EMAIL || 'admin@owlai.local',
     adminPassword: process.env.ADMIN_PASSWORD || 'Admin@123456',
 
-    // Supabase Postgres + Storage
-    supabaseUrl: process.env.SUPABASE_URL || '',
+    // Direct Postgres (supports DATABASE_URL, Vercel POSTGRES_URL, or discrete PG* vars)
+    databaseUrl: process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_URL_NON_POOLING || '',
+    pgHost: process.env.PGHOST || process.env.POSTGRES_HOST || '',
+    pgPort: Number(process.env.PGPORT || 5432),
+    pgDatabase: process.env.PGDATABASE || process.env.POSTGRES_DATABASE || 'postgres',
+    pgUser: process.env.PGUSER || process.env.POSTGRES_USER || 'postgres',
+    pgPassword: process.env.PGPASSWORD || process.env.POSTGRES_PASSWORD || '',
+
+    // Supabase REST + Storage (supports both SUPABASE_URL and NEXT_PUBLIC_SUPABASE_URL)
+    supabaseUrl: process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '',
+    supabasePublishableKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '',
     supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
     supabaseStorageBucket: process.env.SUPABASE_STORAGE_BUCKET || 'installers',
 

@@ -14,6 +14,8 @@ dist/
 DerivedData/
 
 # Backend & Secrets
+node_modules/
+backend/node_modules/
 backend/.env
 backend/data/
 *.db

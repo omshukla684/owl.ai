@@ -98,3 +98,4 @@ $$;
 insert into storage.buckets (id, name, public)
 values ('installers', 'installers', false)
 on conflict (id) do nothing;
+

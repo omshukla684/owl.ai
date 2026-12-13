@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createOwlAiServer, createRequestHandler } from '../src/server.js';
-import { createMemoryStore, createSupabaseStore } from '../src/store.js';
+import { createConfiguredStore, createMemoryStore, createSupabaseStore } from '../src/store.js';
 
 function createMockAiProxy() {
   return {
@@ -198,4 +198,9 @@ test('SupabaseStore Storage Signed URL & Vercel pre-parsed req.body handler', as
   }, mockRes);
   assert.equal(statusCode, 201);
   assert.ok(JSON.parse(bodyOut).token);
+
+  // Verify createConfiguredStore selection priority
+  assert.equal(createConfiguredStore({}).driverName, 'memory');
+  assert.equal(createConfiguredStore({ supabaseUrl: 'https://x.supabase.co', supabaseServiceKey: 'k' }).driverName, 'supabase-rest');
+  assert.equal(createConfiguredStore({ databaseUrl: 'postgresql://u:p@h:5432/db' }).driverName, 'supabase-postgres-pg');
 });
