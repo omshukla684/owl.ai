@@ -6,7 +6,7 @@
   "outputDirectory": "public",
   "rewrites": [
     {
-      "source": "/((?!config\\.js|app\\.js|styles\\.css).*)",
+      "source": "/((?!portal-config\\.js|portal\\.js|styles\\.css).*)",
       "destination": "/index.html"
     }
   ]

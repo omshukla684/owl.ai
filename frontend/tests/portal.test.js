@@ -24,10 +24,10 @@ test('Frontend portal serves assets and proxies /api to backend', async () => {
     assert.ok(html.includes('OWL AI'));
     assert.ok(html.includes('My Subscription'));
 
-    const cfg = await fetch(`${feUrl}/config.js`).then((r) => r.text());
+    const cfg = await fetch(`${feUrl}/portal-config.js`).then((r) => r.text());
     assert.ok(cfg.includes('OWLAI_API_BASE'));
 
-    const js = await fetch(`${feUrl}/app.js`).then((r) => r.text());
+    const js = await fetch(`${feUrl}/portal.js`).then((r) => r.text());
     assert.ok(js.includes('/api/subscriptions/redeem'));
 
     const plans = await fetch(`${feUrl}/api/plans`).then((r) => r.json());

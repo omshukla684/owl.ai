@@ -2,16 +2,12 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
   "framework": null,
-  "buildCommand": "",
-  "outputDirectory": "frontend/public",
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
   "rewrites": [
     {
       "source": "/api/(.*)",
       "destination": "/api/index.js"
-    },
-    {
-      "source": "/((?!api/|config\\.js|app\\.js|styles\\.css).*)",
-      "destination": "/index.html"
     }
   ]
 }
